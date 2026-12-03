@@ -6,13 +6,13 @@
 
 판정 버전은 `director-1.0.2`다. `director-1.0.1`로 진행한 저장본은 새 판정으로 이어가지 않고 “경기 규칙이 바뀌었습니다”로 거부한다. 계약 검사에서 이전 버전 저장본의 거부와 이전 규칙으로의 복원 성공을 함께 확인한다.
 
-검증은 `npm run test:director`의 계약·전술/규칙·에셋 검사와 100시드 × 4전략의 400경기 완주·320회 배속/스킵/복원 비교를 사용한다. 최신 전체 집계는 `director-evidence/playthrough.json`, 변경 전후 수치와 수용 근거는 [PR #24](https://github.com/jiwonschol/euclid/pull/24)에 보존한다.
+검증은 `npm run test:director`의 계약·전술/규칙·에셋 검사와 100시드 × 4전략의 400경기 완주·320회 배속/스킵/복원 비교를 사용한다. 최신 전체 집계는 `director-evidence/playthrough.json`, 변경 전후 수치와 수용 근거는 [PR #24](https://github.com/onsoonlabs/euclid/pull/24)에 보존한다.
 
 계약은 받을 수 없는 지시의 거부, 수비 이동 뒤 합법성, 두 카드의 지정 수신자, 닫힌 카드 추천 방지, 실제 수신자 기준 패스 종류를 확인한다. 패스 종류 수정을 제거하면 `central receiver must determine the pass mode` (`PASS` ≠ `CROSS`), 침투 후보 검사를 제거하면 `unreachable inside runner must reject`로 실패한다. 수비 이동 뒤 후보가 전부 사라지는 중앙 침투도 기본 유지로 거부하고 공격 이동·중앙 노출을 남기지 않는다. 이 경우도 후보 검사를 제거하면 `empty pass candidates must reject inside run`으로 실패한다. 화면과 재미는 이 검사로 평가하지 않는다.
 
 ## 경기 화면과 박자 변경 (#19)
 
-현재 표현 계약은 [이슈 #19](https://github.com/jiwonschol/euclid/issues/19)다. `37fd3ca`에서 `buzz/19`로 작업했다. 아래 MVP 기록의 24초 국면·82초 시연·예약 후 확정은 이전 동작이다.
+현재 표현 계약은 [이슈 #19](https://github.com/onsoonlabs/euclid/issues/19)다. `37fd3ca`에서 `buzz/19`로 작업했다. 아래 MVP 기록의 24초 국면·82초 시연·예약 후 확정은 이전 동작이다.
 
 READY/HALFTIME 2초, FLOW 2.75초, COMMAND 실제 6초, PRESENT 3.5초, ADVANCE 0.25초다. 선택 외 국면은 6.5초이고, 무입력 28국면의 상한은 354초다. 첫 세 국면은 무입력 39.5초다. 카드 클릭과 숫자 키는 바로 확정한다. FLOW 중 클릭은 관측의 도착 상태를 확정한 뒤 같은 국면을 판정한다.
 
@@ -34,7 +34,7 @@ Chromium에서 시드 42 첫 세 국면을 1배속 가상 시계로 0.5초마다
 
 ## 재진입 기준
 
-- 상위 이슈: https://github.com/jiwonschol/euclid/issues/4
+- 상위 이슈: https://github.com/onsoonlabs/euclid/issues/4
 - 단계 이슈: M0 #5, M1 #6, M2 #7, M3 #8, M4 #9, M5 #10, M6 #11.
 - 작업 디렉터리: `/Users/jiwon/develop/projects/euclid/.claude/worktrees/director-game`
 - 브랜치: `codex/director-game`, 기준 main: `4cfa70247fe392271961467c7d5850e9d1d12dbb`.
