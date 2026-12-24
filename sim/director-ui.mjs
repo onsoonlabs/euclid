@@ -494,3 +494,38 @@ for(const phase of ['FLOW','COMMAND','HALFTIME']){
  assert.deepEqual(labels,{result:'공 경합 중',ADVANCE:'공 경합 중',FLOW:'청해 공격'});
  console.log('PASS loose ball stays unclaimed through ADVANCE until recovery in FLOW');
 }
+
+{
+ for(const reduced of [false,true]){
+  const game=new DirectorMatch(rules,1);while(game.records.length<24)game.advancePhase();
+  const team=game.resolution.beats.at(-1).from.possessionTeam;
+  assert(game.resolution.beats.at(-1).eventTypes.includes('PASS_LOOSE'));
+  const ui=await screen(game.snapshot()),labels={};
+  ui.elements.get('reduced').checked=reduced;ui.elements.get('pause').click();
+  for(let i=0;i<200&&ui.frames.at(-1)?.kind!=='ADVANCE';i++){
+   ui.step(25);const frame=ui.frames.at(-1);
+   if(frame.kind!=='ADVANCE')(labels[frame.cut]??=new Set()).add(ui.elements.get('possession').textContent);
+  }
+  const before=team==='A'?'청해 공격':'홍림 공격';
+  for(const cut of ['directive','movement','opponent','ours','ball'])assert.deepEqual([...labels[cut]],[before],cut);
+  assert.deepEqual([...labels.result],['공 경합 중']);
+ }
+ console.log('PASS possession stays with the passer until the result cut');
+}
+
+{
+ const ui=await screen(),el=id=>ui.elements.get(id);
+ el('begin').click();ui.step();el('left').click();
+ let snapshots=0;const {match}=ui,original=match.snapshot;
+ match.snapshot=function(){snapshots++;return original.call(this);};
+ for(let i=0;i<5;i++){el('left').click();ui.press('ArrowLeft');}
+ assert.equal(snapshots,0);
+ el('right').click();assert.equal(snapshots,1);assert.equal(ui.record().view.side,'right');
+ console.log('PASS choosing the selected side again does not serialize the match');
+}
+{
+ const fail={},ui=await screen(null,fail),el=id=>ui.elements.get(id);
+ el('begin').click();ui.step();fail.set=true;el('left').click();el('right').click();fail.set=false;
+ el('right').click();assert.equal(ui.record().view.side,'right');
+ console.log('PASS choosing the selected side again retries a failed save');
+}

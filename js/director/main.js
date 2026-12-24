@@ -45,7 +45,7 @@ try {
  function canHold(){return ['FLOW','COMMAND','HALFTIME'].includes(game.phase)&&!game.replayInputs&&!storage.conflicted;}
  $('hold').onclick=()=>{if(canHold())queue('hold');};
  $('continue').onclick=()=>{if(game.phase==='HALFTIME'){game.advancePhase();game.paused=false;save();}};
- function setSide(value){if(game.replayInputs)return;if(game.pending.id!=='hold'&&['FLOW','COMMAND','HALFTIME'].includes(game.phase))queue(game.pending.id,value);else{game.view.side=value;save();}}
+ function setSide(value){if(game.replayInputs)return;if(game.pending.id!=='hold'&&['FLOW','COMMAND','HALFTIME'].includes(game.phase))queue(game.pending.id,value);else{if(game.view.side===value&&!storage.notice)return;game.view.side=value;save();}}
  $('left').onclick=()=>setSide('left');$('right').onclick=()=>setSide('right');
  $('retry').onclick=()=>{if(game.phase==='REVIEW')restart(game.state.seed,game.state.profile);};
  $('replay').onclick=()=>{
@@ -94,7 +94,8 @@ try {
    $('phase').textContent=game.paused?'일시정지':phases[game.phase];$('pause').textContent=game.paused?'재개':'일시정지';$('speed').textContent=game.speed+'×';$('skip').disabled=storage.conflicted||game.phase!=='PRESENT';
    $('pause').disabled=resumeBlocked();
    for(const id of ['speed','continue'])$(id).disabled=storage.conflicted;
-   $('possession').textContent=shown.ball.mode==='LOOSE'&&!game.state.restart?'공 경합 중':`${shown.possessionTeam==='A'?'청해':'홍림'} 공격`;
+   const revealed=game.phase!=='PRESENT'||projection.cut==='result',attacking=revealed?shown.possessionTeam:projection.from.possessionTeam;
+   $('possession').textContent=revealed&&shown.ball.mode==='LOOSE'&&!game.state.restart?'공 경합 중':`${attacking==='A'?'청해':'홍림'} 공격`;
    const owner=shown.players.find(p=>p.id===shown.ball.ownerId),nearest=owner?shown.players.filter(p=>p.team!==owner.team&&p.role!=='GK').sort((a,b)=>distance(a.position,owner.position)-distance(b.position,owner.position))[0]:null;
    const live=owner&&nearest?`${Math.abs(owner.position.z)>14?'측면':'중앙'}에서 ${owner.team==='A'?'청해':'홍림'} ${owner.number}번 소유. 수비수까지 ${Math.round(distance(owner.position,nearest.position))}m.`:'';
    $('caption').textContent=game.phase==='FLOW'?live:projection.text;

@@ -1,5 +1,6 @@
 import { distance, visual } from './state.js';
 import { CARDS } from './cards.js';
+import { passGap,CONTEST_REACH } from './passing.js';
 export const isShotResult=kind=>['GOAL','SAVE','MISS'].includes(kind);
 export const isPassCut=kind=>['PASS','CROSS','AERIAL_PASS','INTERCEPT'].includes(kind);
 const name=p=>p?`${p.team==='A'?'청해':'홍림'} ${p.number}번`:'';
@@ -7,20 +8,20 @@ export function presentationAction(r) {
   const last=r.beats.filter(b=>b.kind!=='TACTIC').at(-1)??r.beats[0];
   if(!Array.isArray(last.eventIds))return null;
   const linked=r.events.filter(e=>last.eventIds.includes(e.id)),loose=linked.some(e=>e.type==='PASS_LOOSE');
+  const pass=linked.find(e=>e.type==='PASS');
   let action=last;
   if(loose&&last.actorIds.length===2) {
     // Older saves labelled every loose pass AERIAL_PASS and omitted the defender.
-    const pass=linked.find(e=>e.type==='PASS');
     if(!pass||!Array.isArray(r.contests))return null;
     const contest=r.contests.findLast(c=>c?.actorId===pass.actorId&&c?.kind===pass.mode);
     if(!contest||!last.from.players.some(p=>p.id===contest.defenderId))return null;
     action={...last,kind:pass.mode,flight:pass.mode!=='PASS',actorIds:[...last.actorIds,contest.defenderId]};
   }
-  return {last,action,loose,advance:linked.some(e=>e.type==='ADVANCE')};
+  return {last,action,pass,advance:linked.some(e=>e.type==='ADVANCE')};
 }
 // A presentation montage reads an already committed record; it never resolves an action.
 export function presentationCuts(r) {
-  const {last,action,loose,advance}=presentationAction(r);
+  const {last,action,pass:sent,advance}=presentationAction(r);
   const first=r.beats[0]===last?action:r.beats[0];
   const changes=r.appliedChanges.filter(c=>c.team==='A'&&distance(c.from,c.to)>.01);
   const moving=changes.map(c=>c.playerId),players=first.from.players;
@@ -31,15 +32,16 @@ export function presentationCuts(r) {
   const attackName=name(players.find(p=>p.id===attacker)),defendName=name(players.find(p=>p.id===defender));
   const shot=isShotResult(action.kind),pass=isPassCut(action.kind);
   const opposing=attacking==='A'?defender:attacker,ours=attacking==='A'?attacker:defender;
-  const foul=action.kind==='FOUL';
+  // Everything up to the ball cut must look the same whatever the outcome, so read the start positions only.
+  const at=id=>action.from.players.find(p=>p.id===id),passer=at(attacker),receiver=at(action.actorIds[1]),marker=at(defender);
+  const airborne=!!sent&&sent.mode!=='PASS',open=!!sent&&!!passer&&!!receiver&&!!marker&&passGap(marker,passer,receiver,airborne)>CONTEST_REACH;
   const call=id=>{
     if(advance)return id===attacker?`${attackName}, 앞으로 몰고 간다!`:`${defendName}, 떨어져 있다`;
-    if(foul)return id===attacker?`${attackName}, 반칙을 당했다!`:`${defendName}, 반칙!`;
     if(id===attacker)return `${attackName} ${shot?'슛!':pass?'패스!':'돌파!'}`;
-    if(loose)return `${defendName}, ${action.kind==='PASS'?'패스 길':'낙하지점'}에서 떨어져 있다`;
+    if(pass&&open)return `${defendName}, ${airborne?'낙하지점':'패스 길'}에서 떨어져 있다`;
     return `${defendName||'수비'} ${shot?'골문을 지킨다':pass?'패스 길을 막는다':'태클!'}`;
   };
-  const actionText=shot?'골문으로!':pass?'공을 따라간다':advance?`${attackName}, 전진!`:foul?'프리킥!':`${attackName}, 경합!`;
+  const actionText=shot?'골문으로!':pass?'공을 따라간다':advance?`${attackName}, 전진!`:`${attackName}, 경합!`;
   const received=r.events.find(e=>e.type==='RECEIVE'&&moving.includes(e.actorId));
   const possession=r.nextState.ball?.mode==='LOOSE'?' · 이동한 채 공은 아직 주인 없음':r.nextState.possessionTeam!=='A'?' · 이동한 채 홍림 소유':'';
   const effect=received?`이동한 ${name(players.find(p=>p.id===received.actorId))}에게 연결`:changed?`${changed}${possession}`:'추가 지시 이동 없음';
