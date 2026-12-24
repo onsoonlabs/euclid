@@ -31,14 +31,18 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   }
  };
  class Element {
-  constructor(){this.children=[];this.dataset={};this.value='wing';this.classList={toggle(){}};}
+  constructor(tag='button'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.value='wing';this.classList={toggle(){}};}
   replaceChildren(...children){this.children=children;}
   append(child){this.children.push(child);}
   setAttribute(key,value){this[key]=value;}
   querySelector(selector){return selector==='img'&&this.innerHTML?.includes('<img')?new Element():null;}
-  click(){if(!this.disabled)this.onclick?.();}
+  querySelectorAll(selector){assert.equal(selector,'.card:not([hidden])');return this.children.filter(e=>!e.hidden);}
+  closest(selector){return this.tagName===selector.toUpperCase()?this:null;}
+  focus(){document.activeElement=this;}
+  blur(){if(document.activeElement===this)document.activeElement=null;}
+  click(detail=0){if(this.disabled)return;if(detail)this.focus();this.onclick?.();document.click?.({target:this,detail});}
  }
- const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(){return new Element();},addEventListener(type,fn){this[type]=fn;}};
+ const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(tag){return new Element(tag);},addEventListener(type,fn){this[type]=fn;}};
  class ScenePlayer {
   constructor(){this.manifest={assets:new Proxy({},{get:()=>({path:'test.webp'})})};}
   async load(){}
@@ -51,7 +55,13 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   Blob,URL:{createObjectURL(blob){download=blob;return 'blob:test';},revokeObjectURL(){}},
   performance:{now:()=>now},matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>{nextFrame=fn;}
  });
- return {elements,frames,raw,get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
+ function press(key,options={}){
+  const target=document.activeElement??document;
+  let prevented=false;
+  document.keydown({key,code:key===' '?'Space':key,target,preventDefault(){prevented=true;},...options});
+  if(!prevented&&key==='Enter'&&target!==document)target.click();
+ }
+ return {elements,frames,raw,press,document,get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
 }
 
@@ -187,4 +197,77 @@ for(const phase of ['FLOW','COMMAND']){
   ui.elements.get('speed').click();assert.deepEqual(ui.record().view,{side:'right',slice:false});
  }
  console.log('PASS main.js missing or invalid view uses ball side and normal play');
+}
+
+{
+ const game=fixtureGame(rules,'defence');
+ assert.equal(game.queue(command('press_flank','right')),null);
+ const ui=await screen(game.snapshot());ui.step();ui.elements.get('left').click();ui.step();
+ assert.match(ui.elements.get('notice').textContent,/공이 있는 측면/);
+ assert.deepEqual(ui.record().pending,command('press_flank','right'));
+ assert.equal(ui.elements.get('right')['aria-pressed'],true);
+ console.log('PASS main.js rejected side change preserves the reserved side');
+}
+{
+ const game=new DirectorMatch(rules,42);
+ game.advancePhase();game.replayInputs=[{encounterId:1,command:command('switch_play','right')}];
+ const ui=await screen(game.snapshot()),el=id=>ui.elements.get(id);
+ ui.step();
+ assert(el('left').disabled&&el('right').disabled&&el('hold').disabled);
+ ui.press('ArrowRight');ui.press('Enter');ui.press('Escape');ui.step();
+ assert.equal(el('left')['aria-pressed'],true);assert.equal(ui.record().records.length,0);
+ el('pause').click();for(let i=0;i<28;i++)ui.step(100);
+ assert.deepEqual(ui.record().inputLog,game.replayInputs);assert.equal(el('right')['aria-pressed'],true);
+ console.log('PASS main.js replay locks side controls and follows the recorded side');
+}
+{
+ const ui=await screen();ui.step();
+ for(let i=0;i<3;i++)ui.elements.get('begin').click();
+ ui.press('Enter');ui.press('Escape');
+ assert.equal(ui.record().phase,'FLOW');assert.equal(ui.record().records.length,0);
+ ui.step();ui.elements.get('new').click();ui.press('Escape');ui.step();
+ assert.equal(ui.elements.get('notice').textContent,'','stale enabled hold must ignore READY');
+ console.log('PASS main.js repeated start enters FLOW once before render');
+}
+for(const phase of ['FLOW','COMMAND','HALFTIME']){
+ const game=new DirectorMatch(rules,42);
+ while(game.phase!==phase)game.advancePhase();
+ let expected;
+ for(const key of ['hold','Enter','Escape']){
+  const ui=await screen(game.snapshot());ui.step();
+  if(key==='hold')ui.elements.get('hold').click();else ui.press(key);
+  const {phase:next,inputLog,records}=ui.record();
+  assert.equal(next,'PRESENT',phase+' '+key);assert.equal(inputLog.at(-1).command.id,'hold');
+  expected??={inputLog,records};assert.deepEqual({inputLog,records},expected);
+  ui.press('Escape');ui.press('Enter');ui.step();
+  const notice=ui.elements.get('notice').textContent;
+  ui.press('Escape');ui.press('Enter');ui.step();
+  assert.equal(ui.elements.get('notice').textContent,notice);assert.equal(ui.record().records.length,records.length);
+ }
+ console.log(`PASS main.js ${phase} hold, Enter and Escape agree and PRESENT ignores shortcuts`);
+}
+{
+ const game=new DirectorMatch(rules,42);game.advancePhase();game.advancePhase();
+ const ui=await screen(game.snapshot());ui.step();
+ const card=ui.elements.get('cards').children.find(e=>e.dataset.card==='support_flank');
+ const link=ui.document.createElement('a');let clicks=0;link.onclick=()=>clicks++;
+ link.focus();ui.press('Enter');assert.equal(clicks,1);assert.equal(ui.record().records.length,0);
+ card.focus();ui.press('Enter',{repeat:true});assert.equal(ui.record().records.length,0);
+ ui.press('Enter');assert.equal(ui.record().inputLog[0].command.id,'support_flank');assert.equal(ui.document.activeElement,card);
+ const mouse=await screen(game.snapshot());mouse.step();
+ mouse.elements.get('cards').children.find(e=>e.dataset.card==='support_flank').click(1);
+ assert.equal(mouse.document.activeElement,null);
+ mouse.step();mouse.elements.get('pause').click();mouse.elements.get('skip').click();
+ for(let i=0;i<3;i++)mouse.step(100);
+ mouse.press('Enter');assert.equal(mouse.record().inputLog[1].command.id,'hold');
+ console.log('PASS main.js keyboard Enter activates only the focused card and mouse releases focus');
+}
+{
+ const ui=await screen();ui.elements.get('begin').click();ui.step();
+ const before=ui.writes;
+ for(const modifier of ['repeat','ctrlKey','metaKey','altKey'])for(const key of [' ','ArrowRight','1','Enter','Escape'])ui.press(key,{[modifier]:true});
+ assert.equal(ui.writes,before);
+ ui.press(' ');assert(ui.record().paused);ui.press('ArrowRight');assert.equal(ui.record().view.side,'right');
+ ui.press('ArrowLeft');ui.press('1');assert.deepEqual(ui.record().inputLog[0].command,command('support_flank'));
+ console.log('PASS main.js ignores repeats and modifiers while Space, arrows and numbers work');
 }

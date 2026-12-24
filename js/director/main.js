@@ -30,10 +30,11 @@ try {
  $('speed').onclick=()=>{game.speed=game.speed===4?1:game.speed*2;save();};
  $('skip').onclick=()=>{game.skip();save();};
  $('new').onclick=()=>restart((Date.now()>>>0)||1);
- $('begin').onclick=()=>{incompatibleRecord=null;game.state.profile=$('profile').value;game.paused=false;game.advancePhase();save(true);};
+ $('begin').onclick=()=>{if(game.phase!=='READY')return;incompatibleRecord=null;game.state.profile=$('profile').value;game.paused=false;game.advancePhase();save(true);};
  $('profile').onchange=()=>{if(game.phase==='READY'){game.state.profile=$('profile').value;save();}};
  $('slice').onclick=()=>{restart(42,$('profile').value,null,true);};
- $('hold').onclick=()=>queue('hold');
+ function canHold(){return ['FLOW','COMMAND','HALFTIME'].includes(game.phase)&&!game.replayInputs&&!storage.conflicted;}
+ $('hold').onclick=()=>{if(canHold())queue('hold');};
  $('continue').onclick=()=>{if(game.phase==='HALFTIME'){game.advancePhase();game.paused=false;save();}};
  function setSide(value){if(game.replayInputs)return;if(game.pending.id!=='hold'&&['FLOW','COMMAND','HALFTIME'].includes(game.phase))queue(game.pending.id,value);else{game.view.side=value;save();}}
  $('left').onclick=()=>setSide('left');$('right').onclick=()=>setSide('right');
@@ -42,11 +43,14 @@ try {
  function downloadRecord(raw){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`euclid-${game.state.seed}.json`;a.click();URL.revokeObjectURL(url);}
  $('export').onclick=()=>downloadRecord(game.snapshot());$('export-prior').onclick=()=>downloadRecord(incompatibleRecord);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){game.paused=true;save();}lastTime=performance.now();});
+ document.addEventListener('click',event=>{if(event.detail>0)event.target.closest('button')?.blur();});
  document.addEventListener('keydown',event=>{
    if(['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName))return;
+   if(event.repeat){if(event.key==='Enter'||event.code==='Space')event.preventDefault();return;}
+   if(event.ctrlKey||event.metaKey||event.altKey)return;
+   if(event.key==='Enter'&&['BUTTON','A'].includes(event.target.tagName))return;
    if(event.code==='Space'){event.preventDefault();$('pause').click();}
-   if(event.key==='Enter'&&game.phase==='COMMAND')queue('hold');
-   if(event.key==='Escape')queue('hold');
+   if(event.key==='Enter'||event.key==='Escape')$('hold').click();
    if(event.key==='ArrowLeft')setSide('left');if(event.key==='ArrowRight')setSide('right');
    const n=Number(event.key);if(n>=1&&n<=3)$('cards').querySelectorAll('.card:not([hidden])')[n-1]?.click();
  });
@@ -78,7 +82,7 @@ try {
    $('left').disabled=!!game.replayInputs;$('right').disabled=!!game.replayInputs;$('left').setAttribute('aria-pressed',side==='left');$('right').setAttribute('aria-pressed',side==='right');
    const displayed=['PRESENT','ADVANCE'].includes(game.phase)?game.resolution.committedCommand:game.pending;
    $('pending').textContent=CARDS[displayed.id].name;$('consequence').textContent=CARDS[displayed.id].cost;
-   $('hold').disabled=storage.conflicted||!['FLOW','COMMAND','HALFTIME'].includes(game.phase)||!!game.replayInputs;
+   $('hold').disabled=!canHold();
    const snapshot=game.commandSnapshot(),attack=snapshot.possessionTeam==='A',ids=rules.enabledCards.filter(id=>CARDS[id].kind===(attack?'attack':'defence'));
    const key=ids.join(',');if(cardKey!==key){cardKey=key;for(const button of $('cards').children)button.hidden=!ids.includes(button.dataset.card);}
    for(const button of $('cards').children){const reason=cardButtonReason(snapshot,command(button.dataset.card,side),game);button.disabled=button.hidden||storage.conflicted||!!reason||!['FLOW','COMMAND','HALFTIME'].includes(game.phase)||!!game.replayInputs;button.title=reason??CARDS[button.dataset.card].cost;button.setAttribute('aria-pressed',displayed.id===button.dataset.card);}

@@ -7,7 +7,6 @@ import { prepareEncounter } from '../js/director/scenario.js';
 import { resolveEncounter,passingOptions,chooseAction,stats } from '../js/director/resolve.js';
 import { interpolate } from '../js/ui/scene-player.js';
 const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',import.meta.url)));
-const mainSource=await readFile(new URL('../js/director/main.js',import.meta.url),'utf8');
 let checks=0;
 function check(name,fn){fn();checks++;console.log('PASS',name);}
 function ready(seed=42){const g=new DirectorMatch(rules,seed);g.advancePhase();g.advancePhase();return g;}
@@ -36,15 +35,6 @@ check('commit uses opponent intent to retain the newly onside support',()=>{
  g.pending=copy(cmd);assert(g.commit());
  assert.deepEqual(g.inputLog.at(-1).command,cmd,'commit must include opponentIntent before recording input');
  assert.equal(g.resolution.committedCommand.id,cmd.id);
-});
-check('a rejected side change keeps the selection on the reserved side',()=>{
- assert.match(mainSource,/function queue\(id,selectedSide=game\.view\.side\).*if\(!error\|\|game\.pending\.id!=='hold'\)game\.view\.side=error\?game\.pending\.side:selectedSide;.*save\(\);return error;/);
- assert.match(mainSource,/function setSide\(value\).*if\(game\.pending\.id!=='hold'.*\)queue\(game\.pending\.id,value\);else\{game\.view\.side=value;save\(\);\}/);
-});
-check('replay keeps side selection aligned with its reservation and locks both controls',()=>{
- assert.ok(mainSource.includes("function setSide(value){if(game.replayInputs)return;"));
- assert.ok(mainSource.includes("game.queue(entry?.command??command());game.view.side=game.pending.side;game.commit();"));
- assert.ok(mainSource.includes("$('left').disabled=!!game.replayInputs;$('right').disabled=!!game.replayInputs;"));
 });
 check('one reservation replaces/cancels and duplicate commit does not score twice',()=>{
  const g=ready();assert.equal(g.queue(command('support_flank'),'first'),null);assert.ok(g.queue(command('support_flank'),'first'));g.queue(command());assert.equal(g.pending.id,'hold');g.queue(command('support_flank'));assert(g.commit());const h=g.resultHash();assert(!g.commit());assert.equal(g.resultHash(),h);assert.equal(g.inputLog.length,1);
