@@ -6,6 +6,8 @@ import { policyModules } from './selfplay-policy.mjs';
 import { paramCount } from '../js/game/policy.js';
 
 export const DEFAULT_POLICY = fileURLToPath(new URL('../data/policy.json', import.meta.url));
+const DEFAULT_LOG = fileURLToPath(new URL('../.claude/loop/selfplay.log.jsonl', import.meta.url));
+export const storedWeight = x => +x.toFixed(4);
 
 export function sameFile(a, b) {
   if (!fs.existsSync(a) || !fs.existsSync(b)) return false;
@@ -16,8 +18,7 @@ export function sameFile(a, b) {
 
 export function parseArgs(argv, cores = availableParallelism()) {
   const opts = { gens: 10, pop: 8, matches: 6, half: 300, sigma: 0.15, lr: 0.6, workers: undefined,
-    policy: DEFAULT_POLICY,
-    log: fileURLToPath(new URL('../.claude/loop/selfplay.log.jsonl', import.meta.url)) };
+    policy: DEFAULT_POLICY, log: undefined };
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i], key = flag.slice(2), value = argv[i + 1];
     if (!flag.startsWith('--') || !Object.hasOwn(opts, key)) throw Error(`알 수 없는 인자 ${flag}`);
@@ -32,6 +33,8 @@ export function parseArgs(argv, cores = availableParallelism()) {
     opts[key] = n;
   }
   opts.workers ??= Math.max(1, Math.min(opts.pop, cores - 2));
+  opts.log ??= !fs.existsSync(opts.policy) || sameFile(opts.policy, DEFAULT_POLICY)
+    ? DEFAULT_LOG : fs.realpathSync(opts.policy) + '.log.jsonl';
   if (sameFile(opts.log, opts.policy))
     throw Error('--log 경로는 --policy 경로와 달라야 합니다');
   return opts;
@@ -132,7 +135,7 @@ export function savePolicy(path, pol, generation, champ) {
   for (const [k, key] of policyModules(pol)) {
     const { arch, features } = key ? pol[key] : pol;
     checkVector(key || k, arch, champ[k]);
-    const weights = champ[k].map(x => +x.toFixed(4));
+    const weights = champ[k].map(storedWeight);
     if (key) next[key] = { arch, ...(key === 'duel' ? { features } : {}), weights };
     else next.weights = weights;
   }
@@ -141,9 +144,10 @@ export function savePolicy(path, pol, generation, champ) {
 
 function writePolicy(path, next) {
   const tmp = `${path}.${randomUUID()}.tmp`;
-  const fd = fs.openSync(tmp, 'wx');
+  const mode = fs.statSync(path).mode & 0o777;
+  const fd = fs.openSync(tmp, 'wx', mode);
   try {
-    try { fs.writeFileSync(fd, JSON.stringify(next, null, 2) + '\n'); }
+    try { fs.fchmodSync(fd, mode); fs.writeFileSync(fd, JSON.stringify(next, null, 2) + '\n'); }
     finally { fs.closeSync(fd); }
     loadPolicy(tmp);
     fs.renameSync(tmp, path);

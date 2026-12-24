@@ -9,10 +9,13 @@ const dir = fs.mkdtempSync(join(tmpdir(), 'selfplay-resume-'));
 const script = fileURLToPath(new URL('./selfplay.mjs', import.meta.url));
 const source = new URL('./fixtures/selfplay-912.json', import.meta.url);
 const full = join(dir, 'full.json'), split = join(dir, 'split.json');
-function run(path, gens, settings = ['--half', '35', '--sigma', '1']) {
-  const result = spawnSync(process.execPath, [script, '--policy', path, '--log', path + '.log',
+function start(path, gens, settings) {
+  return spawnSync(process.execPath, [script, '--policy', path, '--log', path + '.log',
     '--gens', String(gens), '--pop', '2', '--matches', '1', '--workers', '1', ...settings],
     { cwd: dir, encoding: 'utf8', timeout: 10000 });
+}
+function run(path, gens, settings = ['--half', '35', '--sigma', '1']) {
+  const result = start(path, gens, settings);
   assert.equal(result.status, 0, result.stderr);
 }
 try {
@@ -42,4 +45,11 @@ try {
   assert.notDeepEqual(JSON.parse(fs.readFileSync(split)).weights, tied.weights);
   assert.ok(fs.readFileSync(full).equals(fs.readFileSync(split)), 'resumed bytes differ after tie');
   console.log('PASS resumed selfplay after tie then update');
+  const small = join(dir, 'small.json');
+  fs.copyFileSync(source, small);
+  const lost = start(small, 5, ['--half', '35', '--sigma', '1', '--lr', '0.00002']);
+  assert.equal(lost.status, 1, lost.stdout);
+  assert.match(lost.stderr, /세대 913.*--lr 0.00002.*--sigma 1/);
+  assert.ok(fs.readFileSync(small).equals(fs.readFileSync(source)), 'policy must stay untouched');
+  console.log('PASS selfplay stops when rounding erases the whole update');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
