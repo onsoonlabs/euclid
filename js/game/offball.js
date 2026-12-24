@@ -10,8 +10,6 @@
 import { FIELD, oppGoalX, anchorToWorld } from './field.js';
 import { scoreAt } from './value.js';
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
 /** 검토할 지점들: 현재 위치 주변 링 + 골문을 향한 직선 + 자기 포메이션 앵커. */
 function candidates(p, ball, dir, anchor) {
   const out = [{ ...p.position }, anchor];
@@ -55,7 +53,10 @@ export function assignByPolicy(state, team, players, restDefence, olX, cfg, net)
     let best = null, bv = -Infinity;
     for (const c of candidates(p, ball, dir, anchor)) {
       const v = scoreAt(state, c, team, ctx, net);
-      if (v > bv) { bv = v; best = c; }
+      if (v > bv) {
+        bv = v; best = c;
+        if (!net) break; // 정책이 없으면 합법 후보는 모두 0점이므로 첫 후보가 이긴다.
+      }
     }
     if (best) { targets[p.id] = best; claimed.push(best); }
   }

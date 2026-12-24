@@ -90,6 +90,12 @@ export const FEATURES = [
   'bias',
 ];
 
+function isOffside(pos, dir, olX) {
+  if (olX === undefined) return false;
+  const beyond = dir > 0 ? pos.x - olX : olX - pos.x;
+  return beyond > 0;
+}
+
 /**
  * 한 지점의 관측 벡터. **무엇이 좋은지 말하지 않는다** — 계수가 정한다.
  * 오프사이드 위치면 null 을 돌려준다(규칙이므로 하드 제약).
@@ -99,10 +105,7 @@ export function featuresAt(state, pos, team, ctx) {
   const dir = state.attackDirection[team];
   const defTeam = team === 'A' ? 'B' : 'A';
 
-  if (olX !== undefined) {
-    const beyond = dir > 0 ? pos.x - olX : olX - pos.x;
-    if (beyond > 0) return null;                                  // 오프사이드 = 규칙 위반
-  }
+  if (isOffside(pos, dir, olX)) return null;
 
   const dGoal = Math.hypot(oppGoalX(dir) - pos.x, pos.z);
   const dBall = Math.hypot(pos.x - ball.x, pos.z - ball.z);
@@ -135,9 +138,9 @@ export function featuresAt(state, pos, team, ctx) {
  * net = { arch, weights }. arch 가 없으면 선형(구 형식)으로 취급한다.
  */
 export function scoreAt(state, pos, team, ctx, net) {
+  if (!net) return isOffside(pos, state.attackDirection[team], ctx.olX) ? -Infinity : 0;
   const f = featuresAt(state, pos, team, ctx);
   if (!f) return -Infinity;
-  if (!net) return 0;
   const w = net.weights || net;
   if (!net.arch) { let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * (w[i] ?? 0); return s; }
   return forward(f, net.arch, w);
