@@ -5,7 +5,7 @@
 import { policyFor } from './policy.js';
 import { seek } from './movement.js';
 import { stepBallPhysics, launchPass, launchCross, launchShot } from './ball.js';
-import { FIELD, oppGoalX, anchorToWorld, penaltyBoxOf } from './field.js';
+import { FIELD, oppGoalX, resetFormation, penaltyBoxOf } from './field.js';
 import { dBallOwn } from './shape.js';
 import { resolvedFor, consumeNextAction } from './effects.js';
 import { threatMul } from './stance.js';
@@ -547,16 +547,6 @@ function carrierAct(state, dt) {
 }
 
 // ── 득점/재개 ──────────────────────────────────────────────
-function resetFormation(state) {
-  for (const p of Object.values(state.players)) {
-    if (p.sentOff) continue;   // 퇴장 선수는 재배치하지 않는다(§4 불변조건)
-    const w = anchorToWorld(p.homeAnchor, state.attackDirection[p.teamId]);
-    p.position = { x: w.x, z: w.z }; p.velocity = { x: 0, z: 0 };
-    p.hasBall = false; p._shape = null;
-  }
-  state._press = null;
-}
-
 // 재개 공을 team 에게 확정 지급(경합·순서편향 제거). pos 최근접 필드 플레이어가 그 자리에서 소유.
 function giveRestart(state, team, pos) {
   state.ball._offside = null;

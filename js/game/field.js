@@ -73,3 +73,13 @@ export function anchorToWorld({ ax, az }, attackDir) {
   const z = attackDir * (az * FIELD.width - FIELD.halfWidth);
   return { x, z };
 }
+
+export function resetFormation(state) {
+  for (const p of Object.values(state.players)) {
+    if (p.sentOff) continue;   // 퇴장 선수는 재배치하지 않는다(§4 불변조건)
+    const w = anchorToWorld(p.homeAnchor, state.attackDirection[p.teamId]);
+    p.position = { x: w.x, z: w.z }; p.velocity = { x: 0, z: 0 };
+    p.hasBall = false; p._shape = null;
+  }
+  state._press = null;
+}

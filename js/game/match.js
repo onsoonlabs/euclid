@@ -8,7 +8,7 @@
 // 채워 넣는다(TODO 표기). 지금은 그 뼈대가 결정적으로·안전하게 도는지만 보증한다.
 
 import { createRng } from './rng.js';
-import { FIELD, FORMATION_433, anchorToWorld } from './field.js';
+import { FIELD, FORMATION_433, anchorToWorld, resetFormation } from './field.js';
 import { stepPositioning } from './ai.js';
 import { stepPlay, placeKickoff } from './decide.js';
 import { stepCommentary } from './commentary.js';
@@ -178,20 +178,6 @@ function flipDirections(state) {
   state.attackDirection.B = /** @type {1|-1} */ (state.attackDirection.B * -1);
 }
 
-function resetToFormation(state) {
-  for (const p of Object.values(state.players)) {
-    if (p.sentOff) continue;   // 퇴장 선수는 후반에도 복귀하지 않는다(§11)
-    const w = anchorToWorld(p.homeAnchor, state.attackDirection[p.teamId]);
-    p.position = { x: w.x, z: w.z };
-    p.velocity = { x: 0, z: 0 };
-    p.hasBall = false;
-    p._shape = null;                 // 형상 이징 재초기화(새 진영)
-  }
-  state._press = null;
-  state.possessionTeamId = null;
-  state.ball.carrierId = null;
-}
-
 // 선수를 피치 경계 안으로 클램프(살짝 안쪽 — 라인 밖에서 공을 차 순간 OOB 되는 것 방지)
 function clampPlayers(state) {
   const mx = FIELD.halfLength - 0.5, mz = FIELD.halfWidth - 0.5;
@@ -264,7 +250,9 @@ export function tick(state) {
       state.resumeRequested = false;
       state.half = 2;
       flipDirections(state);          // 진영·좌우 앵커 반전 (§3/§11)
-      resetToFormation(state);
+      resetFormation(state);
+      state.possessionTeamId = null;
+      state.ball.carrierId = null;
       state.phase = 'PRE_KICKOFF';
       logEvent(state, 'SECOND_HALF');
       break;
