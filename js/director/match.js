@@ -100,6 +100,18 @@ export class DirectorMatch {
     this.commandEvents.push({type:cmd.id==='hold'?'COMMAND_CANCELED':this.pending.id==='hold'?'COMMAND_QUEUED':'COMMAND_REPLACED',encounterId:s.encounterIndex+1,cardId:cmd.id});
     this.pending=copy(cmd); return null;
   }
+  decide(cmd,id) {
+    const error=this.queue(cmd,id);
+    if(!error||this.pending.id!=='hold')this.view.side=error?this.pending.side:cmd.side;
+    if(!error&&this.phase==='HALFTIME')this.advancePhase();
+    if(!error&&this.phase==='FLOW')this.advancePhase();
+    if(!error&&this.phase==='COMMAND')this.commit();
+    return error;
+  }
+  replayStep() {
+    const entry=this.replayInputs.find(x=>x.encounterId===this.state.encounterIndex+1);
+    this.queue(entry?.command??command());this.view.side=this.pending.side;this.commit();
+  }
   defaultSide(center='left') {
     if(this.pending.id!=='hold')return this.pending.side;
     const s=this.commandSnapshot();

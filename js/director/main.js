@@ -25,7 +25,7 @@ try {
  let savedPhase='';
  function save(claim=false){if(outcome||incompatibleRecord!==null||storage.conflicted&&!claim)return;storage.write(game.snapshot(),claim);savedPhase=game.phase;}
  function restart(seed,profile=$('profile').value,replayInputs=null,slice=false){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncProfile();cardKey='';lastPhase='';notice='';game.view.slice=slice;incompatibleRecord=null;save(true);}
- function queue(id,selectedSide=game.view.side){if(game.replayInputs||storage.conflicted)return;const error=game.queue(command(id,selectedSide),crypto.randomUUID());if(!error||game.pending.id!=='hold')game.view.side=error?game.pending.side:selectedSide;if(!error&&game.phase==='HALFTIME')game.advancePhase();if(!error&&game.phase==='FLOW')game.advancePhase();if(!error&&game.phase==='COMMAND')game.commit();notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
+ function queue(id,selectedSide=game.view.side){if(game.replayInputs||storage.conflicted)return;const error=game.decide(command(id,selectedSide),crypto.randomUUID());notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
  // Keep both sets mounted: no-store must not turn possession changes into image downloads.
  $('cards').replaceChildren(...rules.enabledCards.map(id=>{const c=CARDS[id],path=scene.manifest.assets[c.art]?.path,button=document.createElement('button'),i=rules.enabledCards.filter(key=>CARDS[key].kind===c.kind).indexOf(id);button.className='card';button.dataset.card=id;button.setAttribute('aria-label',c.name);button.setAttribute('aria-describedby',`card-detail-${id}`);if(c.art&&!path)missingArt();button.innerHTML=`${path?`<img class="art" src="${path}" alt="">`:'<div class="symbol">↗</div>'}<span class="key">${i+1}</span><span class="copy"><strong>${c.name}</strong><small id="card-detail-${id}">${c.detail}</small></span>`;const image=button.querySelector('img');if(image)image.onerror=()=>{const symbol=document.createElement('div');symbol.className='symbol';symbol.textContent='↗';image.replaceWith(symbol);missingArt();};button.onclick=()=>queue(id);return button;}));
  function resumeBlocked(){return storage.conflicted||incompatibleRecord!==null;}
@@ -59,9 +59,7 @@ try {
  });
  let cardReasons;
  function render() {
-   if(lastPhase!==game.phase){
-     if(game.phase==='COMMAND'&&game.replayInputs){const entry=game.replayInputs.find(x=>x.encounterId===game.state.encounterIndex+1);game.queue(entry?.command??command());game.view.side=game.pending.side;game.commit();}
-   }
+   if(lastPhase!==game.phase&&game.phase==='COMMAND'&&game.replayInputs)game.replayStep();
    const {side}=game.view,projection=game.projection();
    $('caption').setAttribute('style','');
    if(projection.cut==='movement')$('caption').textContent=projection.text;

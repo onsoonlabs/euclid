@@ -20,6 +20,22 @@ check('snapshot matches cloned JSON byte for byte from READY through REVIEW',()=
  }
  assert.deepEqual([...seen],['READY','FLOW','COMMAND','PRESENT','ADVANCE','HALFTIME','REVIEW']);
 });
+check('decide preserves the reserved side on rejection and commits immediately on success',()=>{
+ const g=fixtureGame(rules,'defence'),cmd=command('press_flank','right');
+ assert.equal(g.queue(cmd,'first'),null);g.view.side='left';
+ assert.equal(g.decide(command('hold'),'first'),'이미 접수한 입력입니다.');
+ assert.equal(g.view.side,'right');assert.equal(g.records.length,0);
+ assert.equal(g.decide(cmd,'second'),null);assert.equal(g.phase,'PRESENT');
+ assert.deepEqual(g.inputLog[0].command,cmd);
+});
+check('replayStep commits the current encounter and defaults to hold without an entry',()=>{
+ const g=ready(),cmd=command('switch_play','right');
+ g.replayInputs=[{encounterId:2,command:command()},{encounterId:1,command:cmd}];
+ g.replayStep();assert.equal(g.phase,'PRESENT');assert.equal(g.view.side,'right');
+ assert.deepEqual(g.inputLog,[g.replayInputs[1]]);
+ const empty=ready();empty.replayInputs=[];empty.replayStep();
+ assert.deepEqual(empty.inputLog[0].command,command());
+});
 function dropSupportDecision(){
  const g=new DirectorMatch(rules,32,'patient');
  while(!(g.phase==='FLOW'&&g.flow.id===21))g.advancePhase();
