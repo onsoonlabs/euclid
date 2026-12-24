@@ -36,9 +36,22 @@ try{
 }finally{globalThis.fetch=originalFetch;}
 console.log('PASS ScenePlayer handles offline, HTTP error, invalid JSON and missing assets once');
 
+const requested=[],originalImage=globalThis.Image;
+try{
+ globalThis.fetch=async()=>new Response(JSON.stringify(manifest));
+ globalThis.Image=class{set src(path){requested.push(path);this.onload();}};
+ await new ScenePlayer(null,null,assert.fail).load();
+}finally{globalThis.fetch=originalFetch;if(originalImage)globalThis.Image=originalImage;else delete globalThis.Image;}
+const scenePaths=Object.values(manifest.assets).filter(a=>a.kind!=='card').map(a=>a.path);
+assert.equal(new Set(requested).size,requested.length);
+assert.deepEqual(scenePaths.filter(path=>!requested.includes(path)).sort(),
+ ['striker-recover','defender-recover','coach-blue-command','coach-red-command'].map(name=>manifest.assets[name].path).sort());
+const wanted=new Set();
+
 const ctx=new Proxy({},{get:()=>()=>{}}),canvas={dataset:{},parentElement:{querySelector:()=>null},getContext:()=>ctx};
 const scene=new ScenePlayer(canvas,canvas),game=new DirectorMatch(rules,42);
 scene.context=()=>({ctx,w:960,h:540});scene.silhouette=canvas;
+scene.images=new Proxy({},{get:(images,name)=>{wanted.add(name);}});
 for(const phase of ['READY','FLOW','COMMAND']){
  assert.equal(game.phase,phase);scene.draw(game.projection());
  if(phase==='FLOW'){game.remaining=0;scene.draw(game.projection());}
@@ -50,4 +63,9 @@ for(const kind of ['PASS','INTERCEPT','CARRY','TACKLE','GOAL','SAVE','MISS']){
  g.advancePhase();scene.draw(g.projection());
 }
 for(const kind of ['HALFTIME','REVIEW'])scene.draw({...game.projection(),kind,cut:kind});
+for(const team of ['A','B'])for(const id of [team+'1',team+'9'])for(const kind of ['PASS','CARRY','SAVE'])for(const cut of ['ours','opponent','result']){
+ const frame=game.projection();scene.draw({...frame,kind,cut,actorIds:[id],attackingActor:true,to:{...frame.to,ball:{...frame.to.ball,ownerId:id}}});
+}
+assert.deepEqual([...wanted].map(name=>manifest.assets[name].path).sort(),requested.sort());
+console.log('PASS ScenePlayer requests exactly the images it draws');
 console.log('PASS ScenePlayer draws match phases and all seven outcome sequences without images');
