@@ -66,14 +66,22 @@ export function launchShot(ball, from, aim, teamId, touchId, B) {
   ball.lastTouchPlayerId = touchId; ball.lastTouchTeamId = teamId;
 }
 
+function crossingRatio(start, end, limit) {
+  if (Math.abs(start) >= limit) return 0;
+  if (Math.abs(end) < limit) return Infinity;
+  return (Math.sign(end) * limit - start) / (end - start);
+}
+
 /**
  * 공 물리 한 틱. CONTROLLED/DEAD_BALL 은 소유 로직이 위치를 정하므로 건너뛴다.
- * @returns {null | {type:'GOAL', scorer:'A'|'B'} | {type:'OUT', edge:'goalline'|'touch', x:number, z:number}}
+ * @returns {null | {type:'GOAL', side:1|-1} | {type:'OUT', edge:'goalline'|'touch', x:number, z:number}}
  */
 export function stepBallPhysics(ball, dt, cfg) {
   const B = cfg.ball;
   if (ball.mode === 'CONTROLLED' || ball.mode === 'DEAD_BALL' || ball.mode === 'OUT_OF_PLAY') return null;
 
+  const { x: x0, y: y0, z: z0 } = ball.position;
+  let endY = y0;
   ball.position.x += ball.velocity.x * dt;
   ball.position.z += ball.velocity.z * dt;
 
@@ -81,6 +89,7 @@ export function stepBallPhysics(ball, dt, cfg) {
   if (ball.position.y > 0 || ball.velocity.y !== 0) {
     ball.velocity.y -= B.gravity * dt;
     ball.position.y += ball.velocity.y * dt;
+    endY = ball.position.y;   // 착지로 높이를 0으로 고정하기 전의 값으로 교차 시점 보간
     if (ball.position.y <= 0) {
       ball.position.y = 0;
       ball.velocity.y = -ball.velocity.y * B.restitution;
@@ -100,16 +109,14 @@ export function stepBallPhysics(ball, dt, cfg) {
     }
   }
 
-  // 골라인 통과 판정(현재 위치가 라인 밖이면 무조건 — 재개는 늘 안쪽에 두므로 재발동 없음)
-  if (Math.abs(ball.position.x) >= FIELD.halfLength) {
-    const betweenPosts = Math.abs(ball.position.z) <= FIELD.goalHalfWidth && ball.position.y <= CROSSBAR;
-    // 득점팀은 골 방향(side)으로만 알려주고, attackDirection 기준 판정은 호출측(decide)이 한다
-    // — 후반 진영 반전 때문에 x부호로 팀을 하드코딩하면 안 된다.
-    if (betweenPosts) return { type: 'GOAL', side: ball.position.x > 0 ? 1 : -1 };
-    return { type: 'OUT', edge: 'goalline', x: ball.position.x, z: ball.position.z };
-  }
-  if (Math.abs(ball.position.z) >= FIELD.halfWidth) {
-    return { type: 'OUT', edge: 'touch', x: ball.position.x, z: ball.position.z };
-  }
-  return null;
+  const goal = crossingRatio(x0, ball.position.x, FIELD.halfLength);
+  const touch = crossingRatio(z0, ball.position.z, FIELD.halfWidth);
+  const t = Math.min(goal, touch);
+  if (t === Infinity) return null;
+  const x = x0 + (ball.position.x - x0) * t, z = z0 + (ball.position.z - z0) * t;
+  if (touch < goal) return { type: 'OUT', edge: 'touch', x, z };
+  const y = Math.max(0, y0 + (endY - y0) * t);
+  // 후반 진영 반전을 반영해 decide가 골 방향과 attackDirection으로 득점팀을 정한다.
+  if (Math.abs(z) <= FIELD.goalHalfWidth && y <= CROSSBAR) return { type: 'GOAL', side: x > 0 ? 1 : -1 };
+  return { type: 'OUT', edge: 'goalline', x, z };
 }
