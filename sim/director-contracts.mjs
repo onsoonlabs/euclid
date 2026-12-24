@@ -249,6 +249,17 @@ check('replay source survives snapshots and existing records still restore',()=>
  const old=JSON.parse(g.snapshot());delete old.replayInputs;delete old.halftimeFlow;
  const legacy=DirectorMatch.restore(JSON.stringify(old),rules);assert.equal(legacy.replayInputs,null);assert.equal(legacy.resultHash(),g.resultHash());assert.deepEqual(legacy.records,old.records);
 });
+check('projection runs the clock during flow and holds it through each presentation cut',()=>{
+ const g=new DirectorMatch(rules,42);g.advancePhase();g.remaining/=2;
+ assert.equal(g.projection().displaySeconds,25);g.advancePhase();assert.equal(g.projection().displaySeconds,50);
+ g.queue(command('support_flank'));g.commit();
+ for(const [index,remaining] of [3.2,2.5,1.85,1.325,.825,.3].entries()){
+  g.remaining=remaining;const frame=g.projection();
+  assert.equal(frame.index,index);assert(Math.abs(frame.t-.5)<1e-8);assert.equal(frame.displaySeconds,50);
+  assert.equal(frame.from===frame.to,[0,2,3,5].includes(index));
+ }
+ g.advancePhase();assert.equal(g.projection().displaySeconds,g.state.matchSeconds);
+});
 check('presentation names only recorded movers and reveals scores on the result cut',()=>{
  const g=ready();g.queue(command('support_flank'));g.commit();const before=hash(g),cuts=presentationCuts(g.resolution),movers=g.resolution.appliedChanges.filter(c=>c.team==='A'&&Math.hypot(c.to.x-c.from.x,c.to.z-c.from.z)>.01).map(c=>c.playerId);
  assert.deepEqual(cuts.find(c=>c.cut==='movement').actorIds,movers);assert.match(cuts[0].text,/측면 지원!/);assert.deepEqual(cuts.map(c=>c.cut),['directive','movement','opponent','ours',cuts[4].cut,'result']);assert(Math.abs(cuts.reduce((n,c)=>n+c.duration,0)-rules.durations.PRESENT)<1e-8);assert(cuts.every(c=>c.duration<=2));assert.equal(hash(g),before);
