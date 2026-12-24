@@ -5,9 +5,18 @@ import { fileURLToPath } from 'node:url';
 import { policyModules } from './selfplay-policy.mjs';
 import { paramCount } from '../js/game/policy.js';
 
+export const DEFAULT_POLICY = fileURLToPath(new URL('../data/policy.json', import.meta.url));
+
+export function sameFile(a, b) {
+  if (!fs.existsSync(a) || !fs.existsSync(b)) return false;
+  const options = { bigint: true, throwIfNoEntry: false };
+  const left = fs.statSync(a, options), right = fs.statSync(b, options);
+  return !!left && !!right && left.dev === right.dev && left.ino === right.ino;
+}
+
 export function parseArgs(argv, cores = availableParallelism()) {
   const opts = { gens: 10, pop: 8, matches: 6, half: 300, sigma: 0.15, lr: 0.6, workers: undefined,
-    policy: fileURLToPath(new URL('../data/policy.json', import.meta.url)),
+    policy: DEFAULT_POLICY,
     log: fileURLToPath(new URL('../.claude/loop/selfplay.log.jsonl', import.meta.url)) };
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i], key = flag.slice(2), value = argv[i + 1];
@@ -23,7 +32,7 @@ export function parseArgs(argv, cores = availableParallelism()) {
     opts[key] = n;
   }
   opts.workers ??= Math.max(1, Math.min(opts.pop, cores - 2));
-  if (fs.existsSync(opts.log) && fs.existsSync(opts.policy) && fs.realpathSync(opts.log) === fs.realpathSync(opts.policy))
+  if (sameFile(opts.log, opts.policy))
     throw Error('--log 경로는 --policy 경로와 달라야 합니다');
   return opts;
 }

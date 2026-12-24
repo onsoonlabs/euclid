@@ -14,10 +14,11 @@
 // rng 미소비(읽기만 한다). 정책을 넘기지 않으면 레거시(손으로 쓴 효용) 경로를 잰다.
 
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createMatch, tick } from '../js/game/match.js';
 import { FIELD } from '../js/game/field.js';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const L = (p) => JSON.parse(readFileSync(ROOT + 'data/' + p, 'utf8'));
 const cfg = L('engine.json'), com = L('commentary.json');
 
