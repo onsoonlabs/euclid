@@ -38,6 +38,24 @@ for(const id of rules.enabledCards){
   test('drop cost: closest midfielder gives the carrier extra room',()=>{const q=moved.find(p=>p.before.id==='A7');assert(distance(q.after.position,after.ball)>distance(q.before.position,before.ball)+2);});
  }
 }
+test('switch card requires under 65m but a long pass can reach under 70m',()=>{
+ const s=fixture('switch_play'),cmd=command('switch_play'),p=player(s,'A9'),q=player(s,'A10');
+ for(const a of s.players)if(a.team==='A')a.position.z=-30;
+ control(s,p);
+ for(const [dx,dz,allowed,reachable] of [[38,52,true,true],[39,52,false,true],[41,56,false,true],[42,56,false,false]]){
+  q.position={x:p.position.x-dx,z:p.position.z+dz};
+  assert.equal(legal(s,'A',cmd,rules)===null,allowed);
+  assert.equal(chooseAction(s,cmd,rules).receiverId,reachable?q.id:undefined);
+ }
+});
+test('switch preparation can move an opposite player before the 20m gap is met',()=>{
+ const s=fixture('switch_play'),cmd=command('switch_play'),p=player(s,'A9'),q=player(s,'A10');
+ for(const a of s.players)if(a.team==='A')a.position.z=-10;
+ control(s,p);q.position={x:0,z:9};
+ assert(legal(s,'A',cmd,rules));assert.equal(chooseAction(s,cmd,rules).type,'CARRY');
+ assert.equal(applyCommand(copy(s),'A',cmd)[0].playerId,q.id);
+ q.position.z=10;assert.equal(legal(s,'A',cmd,rules),null);assert.equal(chooseAction(s,cmd,rules).receiverId,q.id);
+});
 test('restart side and taker remain valid for kickoff, throw, goal kick, corner and free kick',()=>{
  for(const type of ['KICKOFF','THROW','GOALKICK','CORNER','FREEKICK'])for(const team of ['A','B']){const s=createState(7,rules);startRestart(s,type,team,{x:type==='KICKOFF'?0:30,z:type==='THROW'?34:0});const f=prepareEncounter(s,rules);assert.equal(f.snapshot.possessionTeam,team);assert.equal(f.events.find(e=>e.type==='RESTART_TAKEN').restartType,type);assert(f.snapshot.ball.ownerId.startsWith(team));}
 });
