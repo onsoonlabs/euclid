@@ -140,7 +140,7 @@ export class DirectorMatch {
     const elapsed=this.rules.durations.COMMAND-this.remaining;
     return {from:frame,to:frame,t:1,kind:this.phase,cut:this.phase==='COMMAND'?['choose','face','wide'][Math.floor(elapsed/1.5)%3]:this.phase,displaySeconds:this.phase==='COMMAND'?this.flow.snapshot.matchSeconds+runningSeconds:frame.matchSeconds,text:this.phase==='COMMAND'?'카드를 누르면 바로 진행합니다.':this.phase==='ADVANCE'?presentationCuts(this.resolution).at(-1).text:'',eventIds:[],actorIds:this.phase==='COMMAND'?[this.flow.observation.carrierId,this.flow.observation.defenderId]:[]};
   }
-  snapshot() {return JSON.stringify({version:this.rules.version,...copy(this)});}
+  snapshot() {return JSON.stringify({version:this.rules.version,...this});}
   static restore(raw,rules) {
     let x;try{x=JSON.parse(raw);}catch{throw new Error(damagedRecord);}
     if(typeof x?.version!=='string'||(x.version===rules.version&&!x.rules))throw new Error(damagedRecord);

@@ -10,6 +10,15 @@ const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',impo
 let checks=0;
 function check(name,fn){fn();checks++;console.log('PASS',name);}
 function ready(seed=42){const g=new DirectorMatch(rules,seed);g.advancePhase();g.advancePhase();return g;}
+check('snapshot matches cloned JSON byte for byte from READY through REVIEW',()=>{
+ const g=new DirectorMatch(rules,42),seen=new Set();
+ while(true){
+  if(!seen.has(g.phase)){assert(g.snapshot()===JSON.stringify({version:g.rules.version,...structuredClone(g)}),g.phase);seen.add(g.phase);}
+  if(g.phase==='REVIEW')break;
+  g.advancePhase();
+ }
+ assert.deepEqual([...seen],['READY','FLOW','COMMAND','PRESENT','ADVANCE','HALFTIME','REVIEW']);
+});
 function dropSupportDecision(){
  const g=new DirectorMatch(rules,32,'patient');
  while(!(g.phase==='FLOW'&&g.flow.id===21))g.advancePhase();
