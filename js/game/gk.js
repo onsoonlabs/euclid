@@ -16,7 +16,7 @@
 //      "돌진은 각도를 줄이지만 칩/드리블에 취약하다" — 즉 트레이드오프이지 정답이 아니다.
 
 import { FIELD, penaltyBoxOf } from './field.js';
-import { forward } from './policy.js';
+import { forward, policyFor } from './policy.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -70,7 +70,7 @@ export function gkFeatures(state, gk) {
  * 여기에 내 손으로 임계값을 넣으면 그게 다시 descriptive 회귀다.
  */
 export function advanceRatio(state, gk) {
-  const net = state.policy?.[gk.teamId]?.gk || state.policy?.gk || null;
+  const net = policyFor(state.policy, gk.teamId, 'gk');
   if (!net) return 0;
   const v = forward(gkFeatures(state, gk), net.arch, net.weights || net);
   return 1 / (1 + Math.exp(-v));            // 0~1

@@ -2,6 +2,7 @@
 // Stage 2 placeholder 를 대체한다. 매 틱: 공 물리 → 소유/컨트롤 갱신 → 캐리어 utility 의사결정.
 // 결과는 시뮬에서 창발한다(스크립트 아님). state.rng 만 판정에 소비 → 시드 재현성 유지.
 
+import { policyFor } from './policy.js';
 import { seek } from './movement.js';
 import { stepBallPhysics, launchPass, launchCross, launchShot } from './ball.js';
 import { FIELD, oppGoalX, anchorToWorld, penaltyBoxOf } from './field.js';
@@ -111,7 +112,7 @@ function updatePossession(state, dt) {
     // 닿는 거리(tackleReach)와 공을 잡는 거리(controlRadius)는 애초에 다른 물리량이다.
     // 팀별 정책(자기대국) 우선, 없으면 단일 정책(뷰어·눈금이 policy.json 을 통째로 넘긴다).
     // ⚠️ 이 폴백을 빼먹으면 학습 엔진과 관전·채점 엔진이 서로 달라진다 — 2026-08-12 에 한 번 당했다.
-    const dnet = opp ? (state.policy?.[opp.p.teamId]?.duel || state.policy?.duel || null) : null;
+    const dnet = opp ? policyFor(state.policy, opp.p.teamId, 'duel') : null;
     const reach = dnet ? (cfg.duel?.reach ?? 2.4) : ctl.controlRadius;
     let engages = false;
     if (opp && opp.d <= reach) {
@@ -372,7 +373,7 @@ function decideAction(state, carrier, dir) {
 
   // 효용을 신경망으로 대체한다(docs/first_principle.md). 옵션 구성은 그대로 두고 '무엇이 좋은가'만 넘긴다.
   // 예전 곱셈식 효용은 내가 이해한 축구를 인코딩한 것이었고, 빌드업 할당량이 골보다 우선하는 결과를 낳았다.
-  const cnet = state.policy?.[carrier.teamId]?.carrier || state.policy?.carrier || null;
+  const cnet = policyFor(state.policy, carrier.teamId, 'carrier');
   if (cnet) {
     const cctx = { carrier, dir, defTeam, cfg, pressure, olX: offsideLineX(state, carrier.teamId) };
     for (const o of opts) { const v = carrierScore(state, o, cctx, cnet); if (v !== null) o.u = v + noise() * 0.15; }
