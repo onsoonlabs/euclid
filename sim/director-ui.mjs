@@ -14,13 +14,21 @@ import {fixtureGame,FIXTURES,outcomeGame} from '../js/director/fixtures.js';
 // The match, card legality, timing, and projection are production modules.
 const source=(await readFile(new URL('../js/director/main.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',import.meta.url)));
-async function screen(snapshot=null,fail={}){
- const elements=new Map(),frames=[],storage=new Map(snapshot===null?[]:[['euclid-director-1',snapshot]]);
- let nextFrame,now=0,download;
- const raw=()=>storage.get('euclid-director-1');
+const key='euclid-director-1';
+function sharedStorage(events=true){return {data:new Map(),listeners:events?new Set():null};}
+async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
+ const elements=new Map(),frames=[],{data:storage,listeners}=shared;
+ if(snapshot!==null)storage.set(key,snapshot);
+ let nextFrame,now=0,download,writes=0;
+ const raw=()=>storage.get(key);
+ const window={addEventListener(type,fn){if(type==='storage'){this.storage=fn;listeners?.add(this);}}};
  const store={
   getItem(k){if(fail.get)throw new DOMException('blocked','SecurityError');return storage.get(k)??null;},
-  setItem(k,v){if(fail.set)throw new DOMException('full','QuotaExceededError');storage.set(k,v);}
+  setItem(k,v){
+   if(fail.set)throw new DOMException('full','QuotaExceededError');
+   const old=storage.get(k);storage.set(k,v);writes++;
+   if(old!==v&&listeners)for(const peer of listeners)if(peer!==window)peer.storage({key:k,newValue:v});
+  }
  };
  class Element {
   constructor(){this.children=[];this.dataset={};this.value='wing';this.classList={toggle(){}};}
@@ -30,7 +38,7 @@ async function screen(snapshot=null,fail={}){
   querySelector(selector){return selector==='img'&&this.innerHTML?.includes('<img')?new Element():null;}
   click(){if(!this.disabled)this.onclick?.();}
  }
- const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(){return new Element();},addEventListener(){}};
+ const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(){return new Element();},addEventListener(type,fn){this[type]=fn;}};
  class ScenePlayer {
   constructor(){this.manifest={assets:new Proxy({},{get:()=>({path:'test.webp'})})};}
   async load(){}
@@ -38,12 +46,72 @@ async function screen(snapshot=null,fail={}){
  }
  await runInNewContext(`(async()=>{${source}\n})()`,{
   DirectorMatch,createMatchStorage,CARDS,command,cardButtonReason,stats,distance,direction,ScenePlayer,fixtureGame,FIXTURES,outcomeGame,
-  document,location:{search:''},URLSearchParams,crypto:webcrypto,console,
+  window,document,location:{search},URLSearchParams,crypto:webcrypto,structuredClone,console,
   fetch:async()=>({ok:true,json:async()=>rules}),get localStorage(){if(fail.access)throw new DOMException('blocked','SecurityError');return store;},
   Blob,URL:{createObjectURL(blob){download=blob;return 'blob:test';},revokeObjectURL(){}},
   performance:{now:()=>now},matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>{nextFrame=fn;}
  });
- return {elements,frames,raw,record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
+ return {elements,frames,raw,get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
+  record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
+}
+
+const conflict='다른 탭에서 이 경기를 진행했습니다. 새로고침하면 최신 기록을 이어서 합니다.';
+for(const trigger of ['hide','timer','pause','storage']){
+ const shared=sharedStorage(trigger==='storage'),a=await screen(null,{},shared);
+ a.elements.get('begin').click();a.step();
+ const b=await screen(null,{},shared);
+ b.step();b.elements.get('pause').click();b.step();
+ a.elements.get('cards').children.find(e=>e.dataset.card==='support_flank').click();
+ assert.equal(a.record().phase,'PRESENT');
+ const latest=a.raw();
+ if(trigger==='hide')b.hide();
+ if(trigger==='pause')b.elements.get('pause').click();
+ b.step(trigger==='timer'?4000:10);
+ assert(b.raw()===latest,`${trigger} must preserve the other tab's card`);
+ b.step();assert.equal(b.elements.get('phase').textContent,'일시정지');
+ assert.equal(b.elements.get('notice').textContent,conflict);
+ const encounter=b.elements.get('game').dataset.phase;
+ b.elements.get('pause').click();for(const id of ['speed','skip','hold'])b.elements.get(id).click();
+ for(const card of b.elements.get('cards').children)card.click();
+ b.step(4000);b.step(4000);b.hide();b.step();
+ assert.equal(b.elements.get('game').dataset.phase,encounter,'a conflicted tab must not advance');
+ assert.equal(b.elements.get('phase').textContent,'일시정지');
+ assert(b.raw()===latest);assert.equal(b.elements.get('notice').textContent,conflict);
+ b.elements.get('new').click();b.step();
+ if(trigger!=='storage')a.elements.get('pause').click();
+ a.step();
+ assert.equal(b.record().phase,'READY');assert.doesNotMatch(b.elements.get('notice').textContent,/다른 탭/);
+ assert.equal(a.elements.get('notice').textContent,conflict);
+ b.elements.get('speed').click();assert.equal(b.record().speed,2);
+ console.log(`PASS main.js stale tab (${trigger}) preserves card → new match takes over`);
+}
+{
+ const shared=sharedStorage(false),a=await screen(null,{},shared);
+ a.elements.get('begin').click();a.step();
+ const b=await screen(null,{},shared);
+ b.step();a.elements.get('speed').click();const older=a.raw();
+ b.elements.get('new').click();b.storageEvent(older);b.step();
+ assert.doesNotMatch(b.elements.get('notice').textContent,/다른 탭/,'a late event must not undo the takeover');
+ b.elements.get('speed').click();assert.equal(b.record().speed,2);
+ a.storageEvent(b.raw());a.step();assert.equal(a.elements.get('notice').textContent,conflict);
+ console.log('PASS main.js late storage event keeps the new match');
+}
+{
+ const shared=sharedStorage(),a=await screen(null,{},shared);
+ a.elements.get('begin').click();a.step();
+ const b=await screen(null,{},shared);
+ b.step();b.hide();assert.equal(b.writes,0,'restore and hide must never write');
+ a.elements.get('speed').click();assert.equal(a.record().speed,2);
+ console.log('PASS main.js idle restored tab leaves the active tab saving');
+}
+{
+ const shared=sharedStorage(),a=await screen(null,{},shared);
+ a.step();shared.data.delete(key);a.elements.get('speed').click();assert.equal(a.record().speed,2);
+ const fixture=await screen(null,{},shared,'?fixture=attack'),outcome=await screen(null,{},shared,'?outcome=PASS');
+ fixture.step();outcome.step();outcome.hide();
+ assert(shared.data.has(key+'-attack'));assert.equal(outcome.writes,0);
+ a.elements.get('speed').click();assert.equal(a.record().speed,4);
+ console.log('PASS main.js deleted save is writable, fixture key stays separate and outcome never saves');
 }
 
 const damaged=JSON.parse(new DirectorMatch(rules).snapshot());delete damaged.state.ball;
