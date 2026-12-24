@@ -31,7 +31,7 @@ export function resolveEncounter(snapshot,userCommand,opponentIntent,rules) {
   const attackTeam=s.possessionTeam, attackCommand=chosen[attackTeam], appliedChanges=[];
   const name=p=>`${p.team==='A'?'청해':'홍림'} ${p.number}번`;
   function emit(type,data={}) {const e={id:`e${id}-${events.length+1}`,encounterId:id,type,...data}; events.push(e); s.eventLog.push(e); return e;}
-  function beat(from,text,kind,actors=[]) {const fresh=events.filter(e=>!beats.some(b=>b.eventIds.includes(e.id)));beats.push({id:`b${id}-${beats.length+1}`,kind,text,actorIds:actors,from,to:visual(s),eventIds:fresh.map(e=>e.id),eventTypes:fresh.map(e=>e.type),flight:fresh.some(e=>e.type==='PASS'&&e.mode!=='PASS')});}
+  function beat(from,text,kind,actors=[],to=visual(s)) {const fresh=events.filter(e=>!beats.some(b=>b.eventIds.includes(e.id)));beats.push({id:`b${id}-${beats.length+1}`,kind,text,actorIds:actors,from,to,eventIds:fresh.map(e=>e.id),eventTypes:fresh.map(e=>e.type),flight:fresh.some(e=>e.type==='PASS'&&e.mode!=='PASS')});}
   function contest(kind,a,d,attack,defence,position) {
     const probability=clamp(0.5+(attack-defence)/rules.duelScale,0.1,0.9), draw=rng.float();
     contests.push({kind,actorId:a.id,defenderId:d?.id??null,attackRating:attack,defenceRating:defence,probability,draw,position:copy(position)});
@@ -87,15 +87,15 @@ export function resolveEncounter(snapshot,userCommand,opponentIntent,rules) {
       } else {
         s.ball={x:q.position.x+dir*(4+rng.float()*10),z:q.position.z+Math.sign(q.position.z||1)*(3+rng.float()*9),y:0,mode:'LOOSE',ownerId:null,lastTouchTeam:p.team};
         emit('PASS_LOOSE',{team:p.team,actorId:p.id});
-        const looseFrame=visual(s);
+        const looseBall=copy(s.ball);
         if(Math.abs(s.ball.x)>52.5 || Math.abs(s.ball.z)>34) {
           const pos=copy(s.ball);if(Math.abs(pos.x)>52.5){const defending=direction(s,'A')===Math.sign(pos.x)?'B':'A';const corner=p.team===defending;startRestart(s,corner?'CORNER':'GOALKICK',corner?other(defending):defending,{x:Math.sign(pos.x)*(corner?51.5:47),z:corner?Math.sign(pos.z||1)*33:0});}
           else startRestart(s,'THROW',enemy,{x:pos.x,z:Math.sign(pos.z)*34});
           emit('OUT',{team:p.team,lastTouchTeam:p.team,restart:copy(s.restart)});
         }
         const restartNames={THROW:'스로인',GOALKICK:'골킥',CORNER:'코너킥'};
-        const restart=s.restart,finalBall=copy(s.ball);s.ball=looseFrame.ball;
-        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,action.type,[p.id,q.id,blocker.id]);s.ball=finalBall;
+        const restart=s.restart,to=visual(s);to.ball=looseBall;
+        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,action.type,[p.id,q.id,blocker.id],to);
         break;
       }
     } else {

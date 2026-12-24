@@ -5,7 +5,7 @@ import { command,legal,applyCommand,cardButtonReason } from '../js/director/card
 import { copy,hash,isOffside,player,control,createState,distance } from '../js/director/state.js';
 import { prepareEncounter } from '../js/director/scenario.js';
 import { resolveEncounter,passingOptions,chooseAction,stats } from '../js/director/resolve.js';
-import { fixtureGame } from '../js/director/fixtures.js';
+import { fixtureGame,outcomeGame } from '../js/director/fixtures.js';
 import { interpolate } from '../js/ui/scene-player.js';
 const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',import.meta.url)));
 let checks=0;
@@ -264,6 +264,25 @@ function assertTeamActors(cuts){
   assert(ids.length&&ids.every(id=>id.startsWith(team)),cut);
  }
 }
+for(const [scene,owner,end,team,goals,eventIds,jsonHash] of [
+ ['GOAL','A9','SHOT','A',1,['e1-2','e1-3'],'6440b562'],
+ ['MISS','A9','SHOT','A',0,['e1-2','e1-3'],'d5e7cda7'],
+ ['SAVE','A9','B1','B',0,['e1-2','e1-3'],'12b0a2a8'],
+ ['PASS','A2','A9','A',0,['e1-5','e1-6'],'d28db7d8'],
+ ['INTERCEPT','A9','B8','B',0,['e1-3','e1-4'],'516ba3a0'],
+ ['CARRY','A9','A9','A',0,['e1-3'],'54e7df36'],
+ ['TACKLE','A9','B5','B',0,['e1-2'],'6b6dd5df'],
+ ['LOOSE inside','A9','LOOSE','A',0,['e1-3','e1-4'],'5c7f7757'],
+ ['LOOSE throw','A9','LOOSE','B',0,['e1-3','e1-4','e1-5'],'e111b5bb']
+])check(`last beat frames and JSON order: ${scene}`,()=>{
+ const g=end==='LOOSE'?fixtureGame(rules,'switch',scene==='LOOSE throw'?30:4):outcomeGame(rules,scene);
+ if(end==='LOOSE'){g.queue(command('switch_play'));g.commit();}
+ const beat=g.resolution.beats.at(-1),{from,to}=beat;
+ assert.deepEqual([from.ball.ownerId,from.score,from.possessionTeam],[owner,{A:0,B:0},'A']);
+ assert.deepEqual([to.ball.ownerId??to.ball.mode,to.score,to.possessionTeam],[end,{A:goals,B:0},team]);
+ assert.deepEqual(beat.eventIds,eventIds);
+ assert.equal(hash(JSON.stringify(beat)),jsonHash);
+});
 check('loose passes show the recorded defender and flight even in saved two-actor beats',()=>{
  const ground=(seed,n)=>{const g=ready(seed);while(g.records.length<n&&g.phase!=='REVIEW')g.advancePhase();return g.records[n-1];};
  const aerial=fixtureGame(rules,'switch',4);aerial.queue(command('switch_play'));aerial.commit();
