@@ -31,7 +31,7 @@
 import { readFileSync, appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { DEFAULT_POLICY, sameFile, parseArgs, lockPolicy, loadPolicy, savePolicy } from './selfplay-storage.mjs';
+import { DEFAULT_POLICY, sameFile, parseArgs, lockPolicy, loadPolicy, savePolicy, storedWeight } from './selfplay-storage.mjs';
 import { centeredRanks } from './selfplay-ranks.mjs';
 import { arches, champion, flatten, unflatten } from './selfplay-policy.mjs';
 import { makeEvaluator } from './selfplay-eval.mjs';
@@ -129,6 +129,9 @@ for (let g = 1; g <= GENS; g++) {
   const delta = step.map(x => scale * x);
   const adopted = delta.some(x => x !== 0);
   const next = adopted ? unflatten(theta.map((x, i) => x + delta[i]), champ) : null;
+  if (adopted && flatten(next).every((x, i) => storedWeight(x) === storedWeight(theta[i])))
+    throw Error(`세대 ${gen + 1}에서 배운 변화가 저장 정밀도(소수점 4자리)보다 작아 모두 사라집니다. `
+      + `--lr ${LR} 또는 --sigma ${SIGMA}를 키우세요`);
   gen++;
   pol = savePolicy(POLICY_PATH, pol, gen, next);
   champ = champion(pol);

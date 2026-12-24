@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { savePolicy, parseArgs, lockPolicy } from './selfplay-storage.mjs';
+import { savePolicy, parseArgs, lockPolicy, DEFAULT_POLICY } from './selfplay-storage.mjs';
 import { arches, champion, flatten, unflatten, teamPolicy } from './selfplay-policy.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,6 +146,25 @@ try {
   unchanged(expected);
   console.log('PASS failed saves preserve policy');
   assert.equal(parseArgs([], 1).workers, 1);
+  const shared = fileURLToPath(new URL('../.claude/loop/selfplay.log.jsonl', import.meta.url));
+  assert.equal(parseArgs([]).log, shared);
+  fs.symlinkSync(DEFAULT_POLICY, alias);
+  assert.equal(parseArgs(['--policy', alias]).log, shared);
+  fs.unlinkSync(alias);
+  fs.symlinkSync(path, alias);
+  assert.equal(parseArgs(['--policy', alias]).log, fs.realpathSync(path) + '.log.jsonl');
+  assert.equal(parseArgs(['--log', log, '--policy', alias]).log, log);
+  fs.unlinkSync(alias);
+  console.log('PASS a policy copy keeps its own log');
+  if (process.platform !== 'win32') {
+    for (const mode of [0o600, 0o664]) for (const weights of [next, null]) {
+      fs.chmodSync(path, mode);
+      savePolicy(path, pol, 42, weights);
+      assert.equal(fs.statSync(path).mode & 0o777, mode);
+    }
+    fs.chmodSync(path, 0o644);
+    console.log('PASS saving keeps the policy file mode');
+  }
   const bad = JSON.stringify({ ...pol, duel: { ...pol.duel, weights: [] } });
   fs.writeFileSync(path, bad);
   assert.equal(run().status, 1);
