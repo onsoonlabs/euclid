@@ -206,6 +206,7 @@
 
 <script type="module">
   import { createMatch, tick, SIM_DT, HALF_SECONDS } from './js/game/match.js';
+  import { seekCapture } from './js/game/capture.js';
   import { makeView, draw, pickPlayer } from './js/ui/pitch2d.js';
   import { selectStance, acceptAdvice, playSub, halftimeBrief } from './js/game/stance.js';
   import { resolvedFor } from './js/game/effects.js';
@@ -219,7 +220,7 @@
   // 로딩 중 화면이나 직전 상태를 이번 회차 그림으로 보고하게 된다.
   const Q = new URLSearchParams(location.search);
   const Q_SEED = Q.has('seed') ? parseInt(Q.get('seed'), 10) : null;
-  const Q_PAUSE = Q.has('pauseAt') ? parseFloat(Q.get('pauseAt')) : null;
+  const Q_PAUSE = Q.has('pauseAt') ? Number(Q.get('pauseAt').trim() || NaN) : null;
   window.__capture = { ready: false, clock: null, requested: Q_PAUSE, seed: Q_SEED };
 
   const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -406,13 +407,9 @@
       if (Q_SEED !== null) seed = Q_SEED;
       newGame();
       if (Q_PAUSE !== null) {                       // 결정론 캡처: 요청한 경기초까지 감고 멈춘다
-        let guardTicks = 0;
-        while (state.clockSeconds < Q_PAUSE && state.phase !== 'FULLTIME' && guardTicks++ < 300000) tick(state);
-        state.resumeRequested = true;               // 하프타임 정지에 걸려 못 넘어가는 것 방지
+        window.__capture = seekCapture(state, Q_PAUSE);
         playing = false;
         $('play').textContent = '▶ 재생'; $('play').classList.remove('on');
-        window.__capture = { ready: true, clock: state.clockSeconds, requested: Q_PAUSE, seed,
-                            reachedEnd: state.phase === 'FULLTIME', ticks: state.tickCount };
       } else if (Q.get('autoplay') === '0') { playing = false; $('play').textContent = '▶ 재생'; $('play').classList.remove('on'); }
       requestAnimationFrame(frame);
     })
