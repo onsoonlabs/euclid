@@ -1,14 +1,30 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { createMatch,tickUntil,SIM_DT } from '../js/game/match.js';
+import { createMatch,tick,tickUntil,SIM_DT } from '../js/game/match.js';
 import { halftimeBrief,selectStance } from '../js/game/stance.js';
 
 const configs=await Promise.all(['engine','commentary','stance','policy'].map(async name=>JSON.parse(await readFile(new URL('../data/'+name+'.json',import.meta.url)))));
 const html=await readFile(new URL('../viewer.html',import.meta.url),'utf8');
 const state=createMatch(3,...configs),stc=configs[2];
 state.haltAtHalftime=true;
-assert.ok(tickUntil(state,s=>s.phase==='HALFTIME'));
+let central=0,wing=0;
+while(state.phase!=='HALFTIME' && state.tickCount<20000){
+  const playing=state.phase==='IN_PLAY';
+  tick(state);
+  if(playing && state.possessionTeamId==='B'){
+    if(Math.abs(state.ball.position.z)>18) wing++;
+    else central++;
+  }
+}
+assert.equal(state.phase,'HALFTIME');
+check('시드 3 전반 상대 점유 방향과 비율',()=>{
+  const row=halftimeBrief(state,stc).find(r=>r.suggest?.group==='defend_zone');
+  assert.ok(central>wing);
+  assert.equal(row.suggest.option,'central',JSON.stringify({central,wing,text:row.text}));
+  assert.ok(row.text.includes('중앙') && row.text.includes(Math.round(100*central/(central+wing))+'%'));
+  assert.deepEqual(state.seq.firstHalfB,{central,wing});
+});
 state.score.A=0;state.score.B=1; // 수비 구역과 총공세 제안을 함께 띄운다.
 function element(){return {children:[],disabled:false,classList:{toggle(){},remove(){}},appendChild(child){this.children.push(child);}};}
 const ht=element(),htback=element();
@@ -44,4 +60,20 @@ check('후반 시작 2초 뒤 전달 예정이던 지시만 적용된다',()=>{
   assert.ok(state.clockSeconds<=due+2*SIM_DT+1e-9);
   assert.equal(state.half,2);assert.equal(state.stance.A[first.group],first.option);
   assert.equal(state.stance.A.mentality,'balance');
+});
+check('동률과 표본 없음에서는 방향 추천 없이 후반 시작 가능',()=>{
+  halftime();
+  state.phase='HALFTIME';
+  state.score={A:0,B:0};
+  state.stats={...state.stats,possTicks:{A:1,B:1},onTarget:{A:1,B:1},xg:{A:1,B:1}};
+  for(const n of [0,5]){
+    state.seq.firstHalfB={central:n,wing:n};
+    assert.equal(halftimeBrief(state,stc).length,1);
+  }
+  ht.children=[];
+  halftime();
+  assert.equal(ht.children.length,2);
+  assert.equal(ht.children.at(-1).textContent,'후반 시작 ▶');
+  ht.children.at(-1).onclick();
+  assert.equal(state.resumeRequested,true);
 });

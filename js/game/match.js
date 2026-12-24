@@ -11,7 +11,7 @@ import { createRng } from './rng.js';
 import { FIELD, FORMATION_433, anchorToWorld, resetFormation } from './field.js';
 import { stepPositioning } from './ai.js';
 import { stepPlay, placeKickoff } from './decide.js';
-import { stepCommentary } from './commentary.js';
+import { stepCommentary, flushCommentaryEvents } from './commentary.js';
 import { stepStance } from './stance.js';
 import { stepEffects, stepResolve } from './effects.js';
 
@@ -235,9 +235,11 @@ export function tick(state) {
       if (half1End) {
         state.phase = 'HALFTIME'; state.ball._offside = null;
         logEvent(state, 'HALFTIME', { score: { ...state.score } });
+        flushCommentaryEvents(state);
       } else if (half2End) {
         state.phase = 'FULLTIME';
         logEvent(state, 'FULLTIME', { score: { ...state.score } });
+        flushCommentaryEvents(state);
       }
       break;
     }

@@ -91,7 +91,7 @@ export function stepCommentary(state, dt, C) {
   }
 
   // ── 이벤트 중계 ──
-  for (; cm.lastIdx < state.eventLog.length; cm.lastIdx++) emitEvent(state, C, state.eventLog[cm.lastIdx]);
+  flushCommentaryEvents(state, C);
 
   // ── 플로우 비트 ──
   if (poss && state.clockSeconds - cm.lastBeat >= C.beatSec) {
@@ -103,6 +103,13 @@ export function stepCommentary(state, dt, C) {
     cm.lastStat = state.clockSeconds;
     emitStat(state, C);
   }
+}
+
+export function flushCommentaryEvents(state, C = state.commentaryCfg) {
+  if (!C) return;
+  ensure(state);
+  const cm = state._comm;
+  for (; cm.lastIdx < state.eventLog.length; cm.lastIdx++) emitEvent(state, C, state.eventLog[cm.lastIdx]);
 }
 
 function emitEvent(state, C, e) {
