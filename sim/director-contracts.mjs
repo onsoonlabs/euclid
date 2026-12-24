@@ -38,12 +38,12 @@ check('commit uses opponent intent to retain the newly onside support',()=>{
  assert.equal(g.resolution.committedCommand.id,cmd.id);
 });
 check('a rejected side change keeps the selection on the reserved side',()=>{
- assert.match(mainSource,/function queue\(id,selectedSide=side\).*return error;/);
- assert.match(mainSource,/function setSide\(value\).*const error=queue\(game\.pending\.id,value\);side=error\?game\.pending\.side:value;/);
+ assert.match(mainSource,/function queue\(id,selectedSide=game\.view\.side\).*if\(!error\|\|game\.pending\.id!=='hold'\)game\.view\.side=error\?game\.pending\.side:selectedSide;.*save\(\);return error;/);
+ assert.match(mainSource,/function setSide\(value\).*if\(game\.pending\.id!=='hold'.*\)queue\(game\.pending\.id,value\);else\{game\.view\.side=value;save\(\);\}/);
 });
 check('replay keeps side selection aligned with its reservation and locks both controls',()=>{
  assert.ok(mainSource.includes("function setSide(value){if(game.replayInputs)return;"));
- assert.ok(mainSource.includes("game.queue(entry?.command??command());side=game.pending.side;game.commit();"));
+ assert.ok(mainSource.includes("game.queue(entry?.command??command());game.view.side=game.pending.side;game.commit();"));
  assert.ok(mainSource.includes("$('left').disabled=!!game.replayInputs;$('right').disabled=!!game.replayInputs;"));
 });
 check('one reservation replaces/cancels and duplicate commit does not score twice',()=>{
