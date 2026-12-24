@@ -65,6 +65,33 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
 }
 
+for(const [snapshot,message] of [[JSON.stringify({...JSON.parse(new DirectorMatch(rules).snapshot()),version:'old'}),/규칙이 바뀌/],['{oops',/손상/]]){
+ const ui=await screen(snapshot),el=id=>ui.elements.get(id);
+ ui.step();const notice=el('notice').textContent;assert.match(notice,message);
+ for(const resume of [()=>el('pause').click(),()=>ui.press(' ')]){
+  resume();for(let i=0;i<21;i++)ui.step(100);
+  assert.equal(el('game').dataset.phase,'READY');assert.equal(el('pause').disabled,true);
+  assert.equal(ui.raw(),snapshot);assert.equal(el('notice').textContent,notice);
+ }
+ el('begin').click();ui.step();assert.equal(ui.record().phase,'FLOW');assert.equal(el('pause').disabled,false);
+ console.log(`PASS main.js rejected record ${message} blocks resume until start`);
+}
+
+for(const phase of ['FLOW','COMMAND']){
+ const game=new DirectorMatch(rules,42);game.advancePhase();if(phase==='COMMAND')game.advancePhase();
+ const ui=await screen(game.snapshot()),el=id=>ui.elements.get(id);
+ ui.step();assert.equal(el('game').dataset.phase,phase);
+ const support=el('cards').children.find(button=>button.dataset.card==='support_flank');
+ for(const side of ['right','left']){
+  el(side).click();ui.step();
+  assert.equal(support.disabled,side==='right');
+  const id=support.disabled?'hold':'support_flank';
+  assert.equal(el('advice').textContent,`참모 제안 · ${CARDS[id].name}`);
+  assert.equal((id==='hold'?el('hold'):support).disabled,false);
+ }
+ console.log(`PASS main.js ${phase} advice follows selectable cards on both sides`);
+}
+
 {
  const game=new DirectorMatch(rules,42);game.advancePhase();game.advancePhase();
  const ui=await screen(game.snapshot()),el=id=>ui.elements.get(id);
