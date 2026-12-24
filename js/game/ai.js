@@ -4,6 +4,7 @@
 //   → 공이 피치를 오르내리며 공격/수비/전환 형상을 시연. Stage 3 utility AI 로 교체 예정.
 // rng 소비 금지(결정론). matchState 는 이 두 함수가 소유(위치·공·점유 갱신).
 
+import { policyFor } from './policy.js';
 import { seek, computeSeparation, hash01, clamp } from './movement.js';
 import { isBeaten } from './duel.js';
 import {
@@ -148,7 +149,7 @@ export function stepPositioning(state, dt) {
   // 수비팀 비(압박·커버·마크) 오프-볼 — 실점 위험에서 유도(defball.js). 정책 없으면 빈 객체 → 형상 폴백.
   let defTargets = {};
   if (defTeam) {
-    const dnet = state.policy?.[defTeam]?.def || state.policy?.def || null;
+    const dnet = policyFor(state.policy, defTeam, 'def');
     if (dnet) {
       const dd = state.attackDirection[defTeam];
       const freeDef = Object.values(players).filter((p) =>

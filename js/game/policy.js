@@ -6,6 +6,13 @@
 //
 // 의존성 없음. 순수 함수. rng 미소비(결정론).
 
+// 자기대국은 팀별, 관전·검사는 단일 정책. 공격만 정책 객체 자체를 쓴다.
+export function policyFor(policy, team, module) {
+  const side = policy?.[team];
+  if (module === 'attack') return side || policy || null;
+  return side?.[module] || policy?.[module] || null;
+}
+
 /** 파라미터 개수. arch=[입력, 은닉…, 1] */
 export function paramCount(arch) {
   let n = 0;

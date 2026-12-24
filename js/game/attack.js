@@ -2,6 +2,7 @@
 // 핵심(디자이너 2026-07-15): "패스→슛"이 아니라 러너 침투·서포트 콤비·오버랩·레이트런이 보여야 하고,
 // 공격수는 실제 세컨드-라스트 수비(오프사이드 라인)를 절대 넘어 캠핑하지 않는다. zone=측면/중앙으로 방향 결정.
 
+import { policyFor } from './policy.js';
 import { dBallOwn } from './shape.js';
 import { FIELD, oppGoalX, anchorToWorld } from './field.js';
 import { resolvedFor } from './effects.js';
@@ -81,7 +82,7 @@ export function assignAttackTargets(state, team) {
   // 그건 축구를 밖에서 본 모양을 흉내 낸 것이라 "왜 저기 서는가"에 답이 없었다.
   // 이제 각 지점의 득점 기대값으로 고르고, 폭·간격·라인은 그 결과로 창발한다.
   // 팀별 정책망(자기대국) → 없으면 단일 정책
-  const NET = state.policy?.[team] || state.policy || null;
+  const NET = policyFor(state.policy, team, 'attack');
   const targets = assignByPolicy(state, team, players, balance, olX, state.cfg, NET);
   return targets;
 }
