@@ -65,6 +65,24 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
 }
 
+{
+ const ui=await screen(),snapshot=DirectorMatch.prototype.snapshot;
+ ui.elements.get('begin').click();ui.step();ui.step(4000);
+ let calls=0;
+ DirectorMatch.prototype.snapshot=function(){calls++;return snapshot.call(this);};
+ try {
+  ui.elements.get('cards').children.find(e=>e.dataset.card==='support_flank').click();
+  assert.equal(ui.record().phase,'PRESENT');ui.step();ui.step();
+  assert.equal(calls,1,'card commit and first render share one snapshot');
+  ui.hide();
+ } finally {DirectorMatch.prototype.snapshot=snapshot;}
+ ui.elements.get('export').click();assert(ui.raw()===await ui.download(),'hiding saves the elapsed time');
+ ui.elements.get('pause').click();
+ for(let i=0;i<200&&ui.record().phase==='PRESENT';i++)ui.step(100);
+ assert.equal(ui.record().phase,'ADVANCE','a timed phase change must save');
+ console.log('PASS main.js card commit serializes once; hide and timed phases still save');
+}
+
 const conflict='다른 탭에서 이 경기를 진행했습니다. 새로고침하면 최신 기록을 이어서 합니다.';
 for(const trigger of ['hide','timer','pause','storage']){
  const shared=sharedStorage(trigger==='storage'),a=await screen(null,{},shared);

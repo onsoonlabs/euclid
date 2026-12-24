@@ -21,6 +21,7 @@ function setFlat(ball, from, toX, toZ, speed, mode, kind) {
   ball.position = { x: from.x, y: 0, z: from.z };
   ball.velocity = { x: (dx / d) * speed, y: 0, z: (dz / d) * speed };
   ball.mode = mode;
+  ball._offside = null;   // 새 킥에서만 이전 패스 기록을 지운다. 착지·감속은 같은 패스다.
   ball.ownerId = null;
   // 공이 발을 떠나면 캐리어도 해제한다. 안 하면 stale carrierId 때문에 ai.stepPositioning 이
   // 패서를 "캐리어라서 decide 가 옮긴다"고 건너뛰는데 decide 는 CONTROLLED 일 때만 옮겨서

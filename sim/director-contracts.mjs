@@ -5,11 +5,21 @@ import { command,legal,applyCommand,cardButtonReason } from '../js/director/card
 import { copy,hash,isOffside,player,control,createState,distance } from '../js/director/state.js';
 import { prepareEncounter } from '../js/director/scenario.js';
 import { resolveEncounter,passingOptions,chooseAction,stats } from '../js/director/resolve.js';
+import { fixtureGame } from '../js/director/fixtures.js';
 import { interpolate } from '../js/ui/scene-player.js';
 const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',import.meta.url)));
 let checks=0;
 function check(name,fn){fn();checks++;console.log('PASS',name);}
 function ready(seed=42){const g=new DirectorMatch(rules,seed);g.advancePhase();g.advancePhase();return g;}
+check('snapshot matches cloned JSON byte for byte from READY through REVIEW',()=>{
+ const g=new DirectorMatch(rules,42),seen=new Set();
+ while(true){
+  if(!seen.has(g.phase)){assert(g.snapshot()===JSON.stringify({version:g.rules.version,...structuredClone(g)}),g.phase);seen.add(g.phase);}
+  if(g.phase==='REVIEW')break;
+  g.advancePhase();
+ }
+ assert.deepEqual([...seen],['READY','FLOW','COMMAND','PRESENT','ADVANCE','HALFTIME','REVIEW']);
+});
 function dropSupportDecision(){
  const g=new DirectorMatch(rules,32,'patient');
  while(!(g.phase==='FLOW'&&g.flow.id===21))g.advancePhase();
@@ -113,10 +123,14 @@ check('inside run targets its reachable runner even before it reaches the centra
  const action=chooseAction(preview,cmd,rules,changes);assert.equal(action.type,'PASS');assert.equal(action.receiverId,'A10','wide inside runner must win receiver ranking');
  assert.equal(resolveEncounter(s,cmd,command(),rules).events.find(e=>e.type==='PASS').receiverId,'A10');
 });
-check('pass mode follows the actual inside runner instead of the highest scoring idle receiver',()=>{
- const s=ready().state,p=player(s,'A9');s.restart=null;
+function crossState(seed){
+ const s=ready(seed).state,p=player(s,'A9');s.restart=null;
  for(const q of s.players)q.position=q.team==='A'?{x:-45,z:30}:{x:45,z:30};
  p.position={x:25,z:25};player(s,'A10').position={x:15,z:0};player(s,'A6').position={x:35,z:25};control(s,p);
+ return s;
+}
+check('pass mode follows the actual inside runner instead of the highest scoring idle receiver',()=>{
+ const s=crossState();
  const cmd=command('run_inside'),preview=copy(s);assert.equal(legal(s,'A',cmd,rules),null);
  const changes=applyCommand(preview,'A',cmd);assert.equal(changes[0].playerId,'A10');
  const action=chooseAction(preview,cmd,rules,changes);assert.equal(action.receiverId,'A10');
@@ -226,7 +240,29 @@ check('presentation names only recorded movers and reveals scores on the result 
  const hold=ready();hold.commit();assert.match(presentationCuts(hold.resolution)[0].text,/지시 없음/);assert.equal(presentationCuts(hold.resolution)[1].actorIds.length,0);
  assert.equal(interpolate(cuts.at(-1),false).ball.ownerId,cuts.at(-1).to.ball.ownerId);
  const defence=ready();control(defence.state,player(defence.state,'B9'));const defendingCuts=presentationCuts(resolveEncounter(defence.state,command('screen_middle'),command(),rules));
- assert(defendingCuts.find(c=>c.cut==='opponent').actorIds.every(id=>id.startsWith('B')));assert(defendingCuts.find(c=>c.cut==='ours').actorIds.every(id=>id.startsWith('A')));
+ assertTeamActors(defendingCuts);
+});
+function assertTeamActors(cuts){
+ for(const [cut,team] of [['opponent','B'],['ours','A']]){
+  const ids=cuts.find(c=>c.cut===cut).actorIds;
+  assert(ids.length&&ids.every(id=>id.startsWith(team)),cut);
+ }
+}
+check('loose passes show the recorded defender and flight even in saved two-actor beats',()=>{
+ const ground=(seed,n)=>{const g=ready(seed);while(g.records.length<n&&g.phase!=='REVIEW')g.advancePhase();return g.records[n-1];};
+ const aerial=fixtureGame(rules,'switch',4);aerial.queue(command('switch_play'));aerial.commit();
+ const cross=resolveEncounter(crossState(4),command('run_inside'),command(),rules);
+ for(const [r,mode] of [[ground(1,24),'PASS'],[ground(2,14),'PASS'],[aerial.resolution,'AERIAL_PASS'],[cross,'CROSS']]){
+  const beat=r.beats.at(-1),cuts=presentationCuts(r),{defenderId}=r.contests.at(-1);
+  assert(beat.eventTypes.includes('PASS_LOOSE'));assertTeamActors(cuts);
+  assert.equal(beat.kind,mode);assert.equal(beat.flight,mode!=='PASS');assert.equal(beat.actorIds[2],defenderId);
+  const defender=player(beat.from,defenderId),cut=cuts.find(c=>c.cut===(defender.team==='A'?'ours':'opponent'));
+  assert.deepEqual(cut.actorIds,[defenderId]);assert.equal(cut.text,`${defender.team==='A'?'청해':'홍림'} ${defender.number}번, 패스 길에서 떨어져 있다`);
+  const y=interpolate({...cuts.find(c=>c.cut==='ball'),t:.3}).ball.y;
+  if(mode==='PASS')assert.equal(y,0);else assert(y>0);
+  const old=copy(r);Object.assign(old.beats.at(-1),{kind:'AERIAL_PASS',actorIds:beat.actorIds.slice(0,2)});
+  const before=hash(old);assert.deepEqual(presentationCuts(old),cuts);assert.equal(hash(old),before);
+ }
 });
 console.log(`${checks} contract groups passed.`);
 await import('./director-ui.mjs');

@@ -17,7 +17,7 @@ for(const [id,{original:o}] of Object.entries(manifest.assets)){
   assert.equal(createHash('sha256').update(raw).digest('hex'),o.sha256,`${o.path}: SHA-256`);
 }
 for(const id of rules.enabledCards){assert(CARDS[id]);assert(manifest.assets[CARDS[id].art]);}
-const sources=await Promise.all(['match','cards','resolve','scenario'].map(x=>readFile(new URL(`js/director/${x}.js`,root),'utf8')));
+const sources=await Promise.all(['match','cards','passing','resolve','scenario'].map(x=>readFile(new URL(`js/director/${x}.js`,root),'utf8')));
 for(const key of Object.keys(rules))assert(sources.some(x=>x.includes(`rules.${key}`)),`unused rules key ${key}`);
 for(const file of ['director.html','director-lab.html']){const html=await readFile(new URL(file,root),'utf8');for(const m of html.matchAll(/(?:src|href)="([^"#?:]+)"/g))await readFile(new URL(m[1],root));}
 console.log('PASS 25 original PNG and 25 WebP hashes/dimensions, 6 card images, rules consumers, HTML entries');
