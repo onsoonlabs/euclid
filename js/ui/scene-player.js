@@ -1,10 +1,11 @@
 import { distance, clamp } from '../director/state.js';
+import { isShotResult, isPassCut } from '../director/presentation.js';
 const lerp=(a,b,t)=>a+(b-a)*t;
 export function interpolate(frame,reduced=false) {
   const t=reduced?(frame.t<.6?0:1):clamp(frame.t/(frame.kind==='FLOW'?1:.6),0,1), from=frame.from,to=frame.to;
-  const flying=frame.flight||['AERIAL_PASS','CROSS','SHOT','GOAL','SAVE','MISS'].includes(frame.kind);
+  const shot=isShotResult(frame.kind),flying=frame.flight||['AERIAL_PASS','CROSS','SHOT'].includes(frame.kind)||shot;
   const travelling=from!==to;
-  return {...(t<1?from:to),matchSeconds:frame.displaySeconds??from.matchSeconds,players:to.players.map((p,i)=>({...p,position:{x:lerp(from.players[i].position.x,p.position.x,t),z:lerp(from.players[i].position.z,p.position.z,t)}})),ball:{...to.ball,ownerId:t<1&&travelling&&frame.kind!=='FLOW'?null:to.ball.ownerId,mode:t<1&&travelling&&flying?'AERIAL_PASS':to.ball.mode,x:lerp(from.ball.x,to.ball.x,t),z:lerp(from.ball.z,to.ball.z,t),y:lerp(from.ball.y,to.ball.y,t)+(travelling&&flying?Math.sin(t*Math.PI)*(['GOAL','SAVE','MISS'].includes(frame.kind)?2:5):0)}};
+  return {...(t<1?from:to),matchSeconds:frame.displaySeconds??from.matchSeconds,players:to.players.map((p,i)=>({...p,position:{x:lerp(from.players[i].position.x,p.position.x,t),z:lerp(from.players[i].position.z,p.position.z,t)}})),ball:{...to.ball,ownerId:t<1&&travelling&&frame.kind!=='FLOW'?null:to.ball.ownerId,mode:t<1&&travelling&&flying?'AERIAL_PASS':to.ball.mode,x:lerp(from.ball.x,to.ball.x,t),z:lerp(from.ball.z,to.ball.z,t),y:lerp(from.ball.y,to.ball.y,t)+(travelling&&flying?Math.sin(t*Math.PI)*(shot?2:5):0)}};
 }
 export class ScenePlayer {
   constructor(canvas,radar,onFailure=()=>{}){this.canvas=canvas;this.radar=radar;this.images={};this.manifest={assets:{}};this.failed=[];this.onFailure=onFailure;}
@@ -67,7 +68,7 @@ export class ScenePlayer {
   draw(frame,reduced=false) {
     const s=interpolate(frame,reduced),{ctx,w,h}=this.context(this.canvas),cut=frame.cut??frame.kind;
     ctx.clearRect(0,0,w,h);
-    const bench=['READY','HALFTIME','REVIEW'].includes(frame.kind),shot=['GOAL','SAVE','MISS'].includes(frame.kind);
+    const bench=['READY','HALFTIME','REVIEW'].includes(frame.kind),shot=isShotResult(frame.kind);
     const bg=this.images[bench?'stadium-bench':shot&&cut==='result'?'stadium-goal':'stadium-empty']??this.images['stadium-empty'];
     const running=frame.kind==='FLOW',panning=running&&!reduced,offset=panning?-frame.t*w*.18:0;
     // Pan one oversized image: the supplied stadium is not a seamless tile.
@@ -103,7 +104,7 @@ export class ScenePlayer {
       if(p.role==='GK'&&cut==='result'&&frame.kind==='SAVE')key=p.team==='A'?'keeper-dive-yellow':'keeper-dive-green';
       else if(p.role!=='GK'){
         if(running||cut==='movement'||cut==='opponent')key=prefix+'-run';
-        if(['ours','opponent'].includes(cut))key=prefix+(frame.attackingActor&&['PASS','AERIAL_PASS','CROSS','INTERCEPT','GOAL','SAVE','MISS'].includes(frame.kind)?'-kick':'-run');
+        if(['ours','opponent'].includes(cut))key=prefix+(frame.attackingActor&&(isPassCut(frame.kind)||shot)?'-kick':'-run');
       }
       const bounce=running&&!reduced?Math.sin(frame.t*Math.PI*12)*h*.009:0;
       const y=ground+bounce,height=Math.min(h*(wide?.38:face?.52:w<=740?.58:.68),w/(actors.length>1?actors.length*1.25:1.1),ground-labelFloor-(labelWidth<86?42:30)),x=w*(actors.length>1?(i+.5)/actors.length:choose?.40:.5);
