@@ -110,6 +110,11 @@ function tackle(seed, x) {
 const free = tackle(1, -20);
 checkRestart(free, ['FOUL', 'CARD', 'SENT_OFF', 'freekick'], -21.12, 0, 'B6', 3);
 assert.equal(free.eventLog.at(-2).reason, 'second_yellow');
+const shared = tackle(1, -20);   // 넘어진 선수와 같은 자리의 동료가 재개를 맡는다
+shared.players.B5.position = { x: -20, z: 0 };
+stepPlay(shared, SIM_DT);
+assert.equal(shared.ball.carrierId, 'B5');
+assert.deepEqual(Object.values(shared.players).filter(p => p.hasBall).map(p => p.id), ['B5']);
 const pk = ['FOUL', 'penalty', 'SHOT'];
 checkRestart(tackle(2, -40), [...pk, 'GOAL'], 1.12, 0, 'A6', 9);
 checkRestart(tackle(29, -40), [...pk, 'SAVE'], -51, 0, 'A1', 9);
