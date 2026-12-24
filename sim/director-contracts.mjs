@@ -301,12 +301,37 @@ check('seed 1 opens with an uncontested advance',()=>{
  assert.match(cuts[2].text,/떨어져 있다/);
  assert.match(cuts[3].text,/앞으로 몰고 간다/);
 });
-check('tackle and duel calls have a recorded contest between the beat actors',()=>{
+check('cuts before the result are the same for every outcome of one action',()=>{
+ const seen=new Set();
+ for(let seed=1;seed<=3;seed++){
+  const g=ready(seed);
+  while(g.phase!=='REVIEW'){
+   if(g.phase==='COMMAND'){
+    const base=g.commandSnapshot(),starts=new Map();
+    for(let contest=1;contest<=24;contest++){
+     const s=copy(base);s.rngStates.contest=contest*178956970;
+     const r=resolveEncounter(s,command(),command(),rules),beat=r.beats.at(-1);
+     const linked=r.events.filter(e=>beat.eventIds.includes(e.id)),pass=linked.find(e=>e.type==='PASS');
+     const outcome=pass?linked.find(e=>['RECEIVE','INTERCEPT','PASS_LOOSE'].includes(e.type)).type:beat.kind;
+     const start=hash([beat.from,pass?.receiverId]);
+     const shown=presentationCuts(r).slice(2,5).map(({text,actorIds})=>({text,actorIds}));
+     if(!starts.has(start))starts.set(start,{outcome,shown});
+     const first=starts.get(start);
+     assert.deepEqual(shown,first.shown,JSON.stringify({seed,encounter:g.records.length+1,outcomes:[first.outcome,outcome]}));
+     seen.add([first.outcome,outcome].sort().join('/'));
+    }
+   }
+   g.advancePhase();
+  }
+ }
+ for(const pair of ['PASS_LOOSE/RECEIVE','INTERCEPT/RECEIVE','CARRY/TACKLE','FOUL/TACKLE','GOAL/SAVE'])assert(seen.has(pair),[...seen].join(' '));
+});
+check('tackle and duel calls have a recorded contest or foul between the beat actors',()=>{
  for(let seed=1;seed<=20;seed++)for(let strategy=0;strategy<4;strategy++){
   for(const r of playUntil(rules,seed,strategy).records){
    const beat=r.beats.at(-1);
    for(const cut of presentationCuts(r).filter(c=>/태클!|경합!/.test(c.text))){
-    assert(r.contests.some(c=>c.kind==='CARRY'&&c.actorId===beat.actorIds[0]&&c.defenderId===beat.actorIds[1]),
+    assert(beat.kind==='FOUL'||r.contests.some(c=>c.kind==='CARRY'&&c.actorId===beat.actorIds[0]&&c.defenderId===beat.actorIds[1]),
      JSON.stringify({seed,strategy,id:r.encounterId,kind:beat.kind,text:cut.text}));
    }
   }
