@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {ScenePlayer} from '../js/ui/scene-player.js';
+import {DirectorMatch,presentationCuts} from '../js/director/match.js';
+import {outcomeGame} from '../js/director/fixtures.js';
 import {CARDS} from '../js/director/cards.js';
 const root=new URL('../',import.meta.url),manifest=JSON.parse(await readFile(new URL('assets/director/manifest.json',root))),rules=JSON.parse(await readFile(new URL('data/director/rules.json',root)));
 const actual=(await readdir(new URL('assets/director/',root))).filter(x=>x.endsWith('.webp'));
@@ -21,3 +24,30 @@ const sources=await Promise.all(['match','cards','passing','resolve','scenario']
 for(const key of Object.keys(rules))assert(sources.some(x=>x.includes(`rules.${key}`)),`unused rules key ${key}`);
 for(const file of ['director.html','director-lab.html']){const html=await readFile(new URL(file,root),'utf8');for(const m of html.matchAll(/(?:src|href)="([^"#?:]+)"/g))await readFile(new URL(m[1],root));}
 console.log('PASS 25 original PNG and 25 WebP hashes/dimensions, 6 card images, rules consumers, HTML entries');
+
+const originalFetch=globalThis.fetch;
+try{
+ for(const fetch of [async()=>{throw new TypeError('offline');},async()=>new Response('{"assets":{}}',{status:404}),async()=>new Response('{'),async()=>new Response('{}')]){
+  globalThis.fetch=fetch;
+  let failures=0;
+  const scene=new ScenePlayer(null,null,()=>failures++);
+  await scene.load();assert.deepEqual(scene.manifest,{assets:{}});assert.equal(failures,1);
+ }
+}finally{globalThis.fetch=originalFetch;}
+console.log('PASS ScenePlayer handles offline, HTTP error, invalid JSON and missing assets once');
+
+const ctx=new Proxy({},{get:()=>()=>{}}),canvas={dataset:{},parentElement:{querySelector:()=>null},getContext:()=>ctx};
+const scene=new ScenePlayer(canvas,canvas),game=new DirectorMatch(rules,42);
+scene.context=()=>({ctx,w:960,h:540});scene.silhouette=canvas;
+for(const phase of ['READY','FLOW','COMMAND']){
+ assert.equal(game.phase,phase);scene.draw(game.projection());
+ if(phase==='FLOW'){game.remaining=0;scene.draw(game.projection());}
+ game.advancePhase();
+}
+for(const kind of ['PASS','INTERCEPT','CARRY','TACKLE','GOAL','SAVE','MISS']){
+ const g=outcomeGame(rules,kind);
+ for(const cut of presentationCuts(g.resolution))scene.draw({...cut,t:.5});
+ g.advancePhase();scene.draw(g.projection());
+}
+for(const kind of ['HALFTIME','REVIEW'])scene.draw({...game.projection(),kind,cut:kind});
+console.log('PASS ScenePlayer draws match phases and all seven outcome sequences without images');
