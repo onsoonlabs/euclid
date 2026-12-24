@@ -51,7 +51,7 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   Blob,URL:{createObjectURL(blob){download=blob;return 'blob:test';},revokeObjectURL(){}},
   performance:{now:()=>now},matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>{nextFrame=fn;}
  });
- return {elements,frames,raw,get writes(){return writes;},hide(){document.hidden=true;document.visibilitychange();},
+ return {elements,frames,raw,get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
 }
 
@@ -70,7 +70,12 @@ for(const trigger of ['hide','timer','pause','storage']){
  assert(b.raw()===latest,`${trigger} must preserve the other tab's card`);
  b.step();assert.equal(b.elements.get('phase').textContent,'일시정지');
  assert.equal(b.elements.get('notice').textContent,conflict);
- b.elements.get('pause').click();b.step(4000);b.hide();b.step();
+ const encounter=b.elements.get('game').dataset.phase;
+ b.elements.get('pause').click();for(const id of ['speed','skip','hold'])b.elements.get(id).click();
+ for(const card of b.elements.get('cards').children)card.click();
+ b.step(4000);b.step(4000);b.hide();b.step();
+ assert.equal(b.elements.get('game').dataset.phase,encounter,'a conflicted tab must not advance');
+ assert.equal(b.elements.get('phase').textContent,'일시정지');
  assert(b.raw()===latest);assert.equal(b.elements.get('notice').textContent,conflict);
  b.elements.get('new').click();b.step();
  if(trigger!=='storage')a.elements.get('pause').click();
@@ -79,6 +84,17 @@ for(const trigger of ['hide','timer','pause','storage']){
  assert.equal(a.elements.get('notice').textContent,conflict);
  b.elements.get('speed').click();assert.equal(b.record().speed,2);
  console.log(`PASS main.js stale tab (${trigger}) preserves card → new match takes over`);
+}
+{
+ const shared=sharedStorage(false),a=await screen(null,{},shared);
+ a.elements.get('begin').click();a.step();
+ const b=await screen(null,{},shared);
+ b.step();a.elements.get('speed').click();const older=a.raw();
+ b.elements.get('new').click();b.storageEvent(older);b.step();
+ assert.doesNotMatch(b.elements.get('notice').textContent,/다른 탭/,'a late event must not undo the takeover');
+ b.elements.get('speed').click();assert.equal(b.record().speed,2);
+ a.storageEvent(b.raw());a.step();assert.equal(a.elements.get('notice').textContent,conflict);
+ console.log('PASS main.js late storage event keeps the new match');
 }
 {
  const shared=sharedStorage(),a=await screen(null,{},shared);

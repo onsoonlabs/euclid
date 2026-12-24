@@ -5,7 +5,8 @@ export function createMatchStorage(access,key,onConflict) {
     if(readable&&!conflicted&&raw!==null&&raw!==lastRaw){conflicted=true;onConflict();}
   }
   return {
-    check,
+    // Queued events can carry an older value than the one stored now.
+    recheck(){try {check(access().getItem(key));} catch {}},
     get conflicted(){return conflicted;},
     get notice(){return notice;},
     read(){
