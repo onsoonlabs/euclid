@@ -196,6 +196,19 @@ check('20 seeds replay identically; score and shot accounting use events',()=>{
 check('restore before/after decision and during playback never redraws the result',()=>{
  for(const phase of ['COMMAND','PRESENT','ADVANCE']){const a=ready(72);a.queue(command('support_flank'));if(phase!=='COMMAND')a.commit();if(phase==='ADVANCE')a.skip();const b=DirectorMatch.restore(a.snapshot(),rules);b.paused=false;if(phase==='COMMAND'){a.commit();b.commit();}a.tick(6);b.tick(6);assert.equal(a.resultHash(),b.resultHash());assert.equal(a.records.length,b.records.length);}
 });
+check('restore rejects malformed saves before rendering or resuming',()=>{
+ const damaged=/저장된 경기 기록이 손상.*내보내.*새 경기/;
+ assert.throws(()=>DirectorMatch.restore('{',rules),damaged);
+ const g=ready();g.commit();
+ for(const change of [
+  x=>x.phase='UNKNOWN',x=>x.remaining=null,x=>delete x.state.ball,x=>x.state.players.pop(),x=>x.state.players[0].position.x=null,
+  x=>x.state.score={},x=>x.state.rngStates={},x=>x.state.history=null,x=>x.pending.id='unknown',x=>delete x.records,
+  x=>x.flow.snapshot.ball=null,x=>x.flow.observation=null,x=>x.resolution.beats=[],x=>x.replayInputs=[{encounterId:1,command:{}}],
+  x=>{x.phase='FLOW';x.flow.from=null;},x=>{x.phase='COMMAND';x.flow=null;},x=>{x.phase='ADVANCE';x.resolution=null;}
+ ]){
+  const x=JSON.parse(g.snapshot());change(x);assert.throws(()=>DirectorMatch.restore(JSON.stringify(x),rules),damaged,String(change));
+ }
+});
 check('restore rejects director-1.0.1 saves after the adjudication version changes',()=>{
  const previous=copy(rules);previous.version='director-1.0.1';
  const g=new DirectorMatch(previous,72);g.advancePhase();g.advancePhase();g.commit();

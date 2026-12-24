@@ -29,6 +29,50 @@ export function presentationCuts(r) {
     {...action,from:action.to,to:action.to,cut:'result',duration:.6,text:resultText}
   ];
 }
+const damagedRecord='저장된 경기 기록이 손상됐습니다. 이전 기록을 내보내거나 새 경기를 시작하세요.';
+const point=p=>Number.isFinite(p?.x)&&Number.isFinite(p.z);
+const team=id=>id==='A'||id==='B';
+const validCard=c=>typeof c?.id==='string'&&Object.hasOwn(CARDS,c.id);
+const validCommand=c=>validCard(c)&&['left','right'].includes(c.side);
+const validInputs=log=>Array.isArray(log)&&log.every(e=>Number.isInteger(e?.encounterId)&&e.encounterId>0&&validCommand(e.command));
+const validEvents=events=>Array.isArray(events)&&events.every(e=>typeof e?.type==='string');
+function validFrame(s) {
+  return point(s?.ball)&&Number.isFinite(s.ball.y)&&team(s.possessionTeam)&&[1,2].includes(s.half)&&Number.isFinite(s.matchSeconds)
+    &&Number.isFinite(s.score?.A)&&Number.isFinite(s.score.B)&&Array.isArray(s.players)&&s.players.length===22
+    &&s.players.every(p=>typeof p?.id==='string'&&p.id&&team(p.team)&&point(p.position))
+    &&new Set(s.players.map(p=>p.id)).size===22&&s.players.filter(p=>p.team==='A').length===11;
+}
+function validState(s) {
+  return validFrame(s)&&s.players.every(p=>point(p.home))&&Number.isInteger(s.encounterIndex)&&s.encounterIndex>=0
+    &&Number.isFinite(s.rngStates?.contest)&&Number.isFinite(s.rngStates.opponent)&&validEvents(s.eventLog)&&Array.isArray(s.history)
+    &&Array.isArray(s.tacticalExposure)&&s.tacticalExposure.every(e=>Array.isArray(e?.actorIds))
+    &&(s.restart!=null?team(s.restart.team)&&point(s.restart.position):s.ball.mode==='LOOSE'||s.players.some(p=>p.id===s.ball.ownerId));
+}
+function validFlow(f,phase) {
+  if(!validState(f?.snapshot)||typeof f.observation?.text!=='string'||!validCommand(f.opponentIntent))return false;
+  if(['FLOW','COMMAND'].includes(phase)&&(!validFrame(f.to)||!validCard(f.advice)))return false;
+  return phase!=='FLOW'||(validFrame(f.from)&&validEvents(f.events));
+}
+// The review reads only the last beat of each record. Playback needs both frames of every cut.
+function validRecord(r) {
+  return validCard(r?.committedCommand)&&Array.isArray(r.beats)&&Array.isArray(r.beats.at(-1)?.eventIds)
+    &&Array.isArray(r.appliedChanges)&&r.appliedChanges.every(c=>team(c?.team));
+}
+function validResolution(r) {
+  return validRecord(r)&&validEvents(r.events)&&team(r.nextState?.possessionTeam)
+    &&r.appliedChanges.every(c=>point(c.from)&&point(c.to))
+    &&r.beats.every(b=>Array.isArray(b?.actorIds)&&validFrame(b.from)&&validFrame(b.to));
+}
+function validSnapshot(x) {
+  const active=['FLOW','COMMAND','PRESENT','ADVANCE'].includes(x.phase);
+  return (active||['READY','HALFTIME','REVIEW'].includes(x.phase))&&Number.isFinite(x.remaining)
+    &&(x.speed===undefined||Number.isFinite(x.speed)&&x.speed>0)&&validState(x.state)&&validCommand(x.pending)
+    &&Array.isArray(x.records)&&x.records.every(validRecord)&&validInputs(x.inputLog)&&(x.replayInputs==null||validInputs(x.replayInputs))
+    &&[x.commandEvents,x.seenCommands,x.resolvedIds].every(Array.isArray)&&!x.resolvedIds.includes(x.state.encounterIndex+1)
+    &&((!active&&x.flow==null)||validFlow(x.flow,x.phase))
+    &&(x.halftimeFlow==null||validFlow(x.halftimeFlow,'FLOW')&&validState(x.halftimeFlow.initialState))
+    &&(!['PRESENT','ADVANCE'].includes(x.phase)||validResolution(x.resolution));
+}
 export class DirectorMatch {
   constructor(rules,seed=42,profile='wing') {
     this.rules=copy(rules); this.state=createState(seed,rules,profile);this.phase='READY';this.remaining=rules.durations.READY;
@@ -92,8 +136,13 @@ export class DirectorMatch {
   }
   snapshot() {return JSON.stringify({version:this.rules.version,...copy(this)});}
   static restore(raw,rules) {
-    const x=JSON.parse(raw);if(x.version!==rules.version||hash(x.rules)!==hash(rules))throw new Error('경기 규칙이 바뀌었습니다. 새 경기로 시작합니다.');
-    const g=new DirectorMatch(rules);Object.assign(g,x);g.rules=copy(rules);g.paused=true;return g;
+    let x;try{x=JSON.parse(raw);}catch{throw new Error(damagedRecord);}
+    if(typeof x?.version!=='string'||(x.version===rules.version&&!x.rules))throw new Error(damagedRecord);
+    if(x.version!==rules.version||hash(x.rules)!==hash(rules))throw new Error('경기 규칙이 바뀌었습니다. 새 경기로 시작합니다.');
+    if(!validSnapshot(x))throw new Error(damagedRecord);
+    const g=new DirectorMatch(rules);
+    for(const key of Object.keys(g))if(key!=='rules'&&Object.hasOwn(x,key))g[key]=x[key];
+    g.paused=true;return g;
   }
   resultHash() {return hash(this.state);}
 }
