@@ -6,6 +6,7 @@
   "scripts": {
     "sim": "node sim/headless.mjs 1000",
     "sim:motion": "node sim/motion-lint.mjs",
+    "sim:engine": "node sim/penalty-events-test.mjs",
     "sim:match": "node sim/match-smoke.mjs",
     "sim:pos": "node sim/positioning-lint.mjs",
     "sim:play": "node sim/play-lint.mjs",
@@ -20,7 +21,7 @@
     "sim:offside": "node sim/offside-lint.mjs",
     "selfplay": "node sim/selfplay.mjs",
     "sim:diagnose": "node sim/diagnose.mjs",
-    "test:director": "node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && node sim/director-playthrough.mjs",
-    "test:director:quick": "node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs"
+    "test:director": "node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:engine && node sim/director-playthrough.mjs",
+    "test:director:quick": "node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:engine"
   }
 }

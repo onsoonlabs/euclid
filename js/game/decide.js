@@ -409,7 +409,7 @@ function decideAction(state, carrier, dir) {
     const aimZ = (state.rng.float() - 0.5) * 2 * wide;
     const aimY = 0.25 + state.rng.float() * (0.5 + dg * 0.05);     // 가끔 크로스바 위로
     launchShot(b, carrier.position, { x: goal.x, z: aimZ, y: aimY }, carrier.teamId, carrier.id, cfg.ball);
-    carrier.hasBall = false; log(state, 'SHOT', { by: carrier.id, team: carrier.teamId, seq: state._seqPasses || 0 });
+    carrier.hasBall = false; log(state, 'SHOT', { x: b.position.x, z: b.position.z, by: carrier.id, team: carrier.teamId, seq: state._seqPasses || 0 });
     // 슛 블록: 슈터 앞 레인에 수비수(비 GK)가 바짝 있으면 확률적으로 막힘(루즈볼)
     if (laneMinDist(state, carrier.position, { x: goal.x, z: aimZ }, defTeam) < cfg.control.blockRadius && state.rng.chance(cfg.control.blockProb)) {
       b.mode = 'LOOSE';
@@ -711,7 +711,7 @@ function resolvePenalty(state, attTeam, defTeam, F) {
   if (kicker) { b.lastTouchPlayerId = kicker.id; b.lastTouchTeamId = attTeam; }
   state._carryStart = null; state._decideAt = null;
 
-  log(state, 'SHOT', { by: kicker ? kicker.id : null, team: attTeam, pk: true, seq: 0 });
+  log(state, 'SHOT', { x: b.position.x, z: b.position.z, by: kicker ? kicker.id : null, team: attTeam, pk: true, seq: 0 });
 
   if (state.rng.chance(P.missProb ?? 0.06)) {          // 골문 밖 — 골킥
     log(state, 'PK_MISS', { team: attTeam });
@@ -723,8 +723,8 @@ function resolvePenalty(state, attTeam, defTeam, F) {
   const kickSide = state.rng.chance(0.5) ? 1 : -1;
   const gkSide = state.rng.chance(0.5) ? 1 : -1;       // GK 는 도박을 한다 — 공보다 사람이 느리다
   if (gk && gkSide === kickSide && state.rng.chance(P.saveIfGuessed ?? 0.38)) {
-    log(state, 'SAVE', { by: gk.id, pk: true });
-    gainControl(state, gk, 'SAVE');
+    log(state, 'SAVE', { team: defTeam, by: gk.id, pk: true });
+    gainControl(state, gk, null);
     return;
   }
   goalRestart(state, attTeam);

@@ -51,9 +51,7 @@ function push(state, text, kind) {
  * 기대득점(xG) 근사: 골문까지 거리와 보이는 각도만으로 산출한다(요즘 축구 분석의 표준 지표).
  * 능력치가 없는 프로토라 슈터 보정은 없다 — 위치의 질만 본다.
  */
-function xgOf(state, team) {
-  const dir = state.attackDirection[team];
-  const b = state.ball.position;
+function xgOf(b, dir) {
   const gx = dir * 52.5, gz = 0;
   const d = Math.hypot(gx - b.x, gz - b.z);
   // 골문(7.32m)을 슈터 지점에서 바라본 시야각 — 각이 좁을수록 급감
@@ -114,7 +112,7 @@ function emitEvent(state, C, e) {
   switch (e.type) {
     case 'SHOT': {
       st.shots[e.team]++;
-      st.xg[e.team] += xgOf(state, e.team);        // 기대득점: 거리·각도로 산출해 누적
+      st.xg[e.team] += xgOf(e, state.attackDirection[e.team]);        // 기대득점: 거리·각도로 산출해 누적
       push(state, fill(pick(state, 'shot', E.shot), { T: T(e.team), O: O(e.team) }), 'play');
       break;
     }
