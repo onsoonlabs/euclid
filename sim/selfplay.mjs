@@ -1,7 +1,7 @@
 // 자기대국 — 정책 계수를 승패로 찾는다 (docs/first_principle.md)
 //
 //   node sim/selfplay.mjs [--gens 20] [--pop 8] [--matches 6] [--half 300] [--sigma 0.15]
-//                         [--lr 0.6] [--workers 8]
+//                         [--lr 0.6] [--workers 8] [--policy 경로] [--log 경로]
 //
 // 내가 계수를 고르지 않는다. 현 챔피언을 가우시안으로 흔들어 같은 엔진 안에서 챔피언과 직접 붙이고,
 // **골 득실차**로 방향을 잡는다. 축구다움 눈금은 목표가 아니라 **제약**이다 — 퇴화 전략(양 팀이
@@ -28,28 +28,22 @@
 //
 // 결정론: 경기 시드도 섭동 난수도 **세대 번호**에서 유도한다 — 중단 후 재개해도 이어진다.
 
-import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, appendFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { availableParallelism } from 'node:os';
+import { parseArgs, loadPolicy, savePolicy } from './selfplay-storage.mjs';
 import { makeEvaluator, MODULES } from './selfplay-eval.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const L = (p) => JSON.parse(readFileSync(ROOT + 'data/' + p, 'utf8'));
 const cfg = L('engine.json'), com = L('commentary.json');
-const POLICY_PATH = ROOT + 'data/policy.json';
-const LOG_PATH = ROOT + '.claude/loop/selfplay.log.jsonl';
-
-const argv = process.argv.slice(2);
-const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? +argv[i + 1] : d; };
-const GENS = arg('--gens', 10), POP = arg('--pop', 8), MATCHES = arg('--matches', 6);
-const HALF = arg('--half', 300), SIGMA = arg('--sigma', 0.15), LR = arg('--lr', 0.6);
-const WORKERS = Math.max(1, arg('--workers', Math.max(1, Math.min(POP, availableParallelism() - 2))));
+const { gens: GENS, pop: POP, matches: MATCHES, half: HALF, sigma: SIGMA, lr: LR,
+  workers: WORKERS, policy: POLICY_PATH, log: LOG_PATH } = parseArgs(process.argv.slice(2));
 
 // 결정론 난수(섭동용) — Math.random 금지
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function gauss(r) { const u = Math.max(1e-9, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
-const pol = JSON.parse(readFileSync(POLICY_PATH, 'utf8'));
+const pol = loadPolicy(POLICY_PATH);
 const ARCHES = {
   off: pol.arch || null,
   car: pol.carrier?.arch || null,
@@ -114,15 +108,6 @@ function centeredRanks(vals) {
   return u;
 }
 
-function save() {
-  writeFileSync(POLICY_PATH, JSON.stringify({ ...pol, generation: gen,
-    weights: champ.off.map((x) => +x.toFixed(4)),
-    carrier: { arch: ARCHES.car, weights: champ.car.map((x) => +x.toFixed(4)) },
-    ...(ARCHES.gk ? { gk: { arch: ARCHES.gk, weights: champ.gk.map((x) => +x.toFixed(4)) } } : {}),
-    ...(ARCHES.def ? { def: { arch: ARCHES.def, weights: champ.def.map((x) => +x.toFixed(4)) } } : {}),
-    ...(ARCHES.duel ? { duel: { arch: ARCHES.duel, features: pol.duel.features, weights: champ.duel.map((x) => +x.toFixed(4)) } } : {}) }, null, 2) + '\n');
-}
-
 // ── 실행 ─────────────────────────────────────────────────────
 console.log(`자기대국 시작 — 세대 ${GENS} · 개체 ${POP} · 경기 ${MATCHES}/개체 · 하프 ${HALF}초 · σ ${SIGMA} · lr ${LR} · 워커 ${WORKERS}`);
 console.log(`정책: 오프볼 ${ARCHES.off.join('→')}(${champ.off.length}) + 캐리어 ${ARCHES.car.join('→')}(${champ.car.length})`
@@ -159,7 +144,7 @@ for (let g = 1; g <= GENS; g++) {
   const scale = (LR * SIGMA) / (2 * DIRS);
   champ = unflatten(theta.map((x, i) => x + scale * step[i]));
   gen++;
-  save();
+  savePolicy(POLICY_PATH, pol, gen, champ);
 
   const finite = fits.filter(Number.isFinite);
   const bestGd = finite.length ? Math.max(...finite) : 0;
@@ -174,4 +159,4 @@ for (let g = 1; g <= GENS; g++) {
 
 for (const w of pool) await w.terminate();
 console.log(`\n최종 세대 ${gen}`);
-console.log(`→ data/policy.json 갱신됨. 검증: npm run sim:realism`);
+console.log(`→ ${POLICY_PATH} 갱신됨. 검증: npm run sim:realism`);
