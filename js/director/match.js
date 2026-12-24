@@ -88,8 +88,9 @@ export class DirectorMatch {
     this.pending=command();this.records=[];this.inputLog=[];this.replayInputs=null;this.commandEvents=[];this.flow=null;this.halftimeFlow=null;this.resolution=null;this.paused=false;this.speed=1;this.seenCommands=[];this.resolvedIds=[];
   }
   setPhase(phase) {this.phase=phase;this.remaining=this.rules.durations[phase]??0;}
+  prepareHalftimeFlow() {return this.halftimeFlow??=prepareEncounter(this.state,this.rules);}
   commandSnapshot() {
-    if(this.phase==='HALFTIME') return (this.halftimeFlow??=prepareEncounter(this.state,this.rules)).snapshot;
+    if(this.phase==='HALFTIME') return this.prepareHalftimeFlow().snapshot;
     return this.flow?.snapshot??this.state;
   }
   queue(cmd,id) {

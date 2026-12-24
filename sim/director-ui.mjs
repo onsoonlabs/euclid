@@ -237,6 +237,18 @@ for(const [name,fail,snapshot] of [['getItem',{get:true},null],['localStorage',{
  console.log(`PASS main.js ${name} failure → welcome → new match → FLOW`);
 }
 
+{
+ const game=new DirectorMatch(rules,42);
+ while(game.phase!=='HALFTIME')game.advancePhase();
+ const ui=await screen(game.snapshot());ui.step(0);
+ const saved=ui.raw();assert(ui.match.halftimeFlow);
+ for(let i=0;i<3;i++){
+  ui.step(0);assert(ui.match.snapshot()===saved,'redrawing halftime must preserve the saved match');
+ }
+ assert.equal(ui.writes,1);
+ console.log('PASS main.js repeated HALFTIME frames preserve the first save');
+}
+
 for(const phase of ['FLOW','COMMAND','HALFTIME']){
  const game=new DirectorMatch(rules,42);
  while(game.phase!==phase)game.advancePhase();
