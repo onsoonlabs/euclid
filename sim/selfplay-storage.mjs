@@ -27,6 +27,78 @@ export function parseArgs(argv, cores = availableParallelism()) {
   return opts;
 }
 
+function readOwner(lock, missingOK = false) {
+  try {
+    const { pid, token } = JSON.parse(fs.readFileSync(lock, 'utf8'));
+    if (Number.isSafeInteger(pid) && pid > 0 && typeof token === 'string' && token) return { pid, token };
+  } catch (err) {
+    if (missingOK && err.code === 'ENOENT') return null;
+  }
+  throw Error(`잠금 소유자를 읽을 수 없습니다. 파일을 확인하세요: ${lock}`);
+}
+
+function deadOwner(lock) {
+  const owner = readOwner(lock, true);
+  if (!owner) return null;
+  const info = `${lock} (PID ${owner.pid})`;
+  try { process.kill(owner.pid, 0); }
+  catch (err) {
+    if (err.code !== 'ESRCH') throw Error(`잠금 소유자 확인 실패(${err.code}). 직접 확인하세요: ${info}`);
+    return owner;
+  }
+  throw Error(`다른 실행이 정책을 잠금: ${info}`);
+}
+
+function recoverLock(lock, token) {
+  const owner = deadOwner(lock);
+  if (!owner) return; // 다른 실행이 이미 회수했다.
+  function verify(current) {
+    if (current.pid !== owner.pid || current.token !== owner.token)
+      throw Error(`잠금 소유자가 바뀌었습니다: ${lock} (PID ${current.pid})`);
+  }
+  // 같은 죽은 소유자를 본 두 실행이 서로의 새 잠금을 옮기지 않도록 회수만 직렬화한다.
+  const release = acquire(lock + '.recover.lock');
+  try {
+    const current = readOwner(lock, true);
+    if (!current) return;
+    verify(current);
+    const moved = `${lock}.${token}.stale`;
+    fs.renameSync(lock, moved);
+    try { verify(readOwner(moved)); }
+    catch (err) {
+      fs.linkSync(moved, lock);
+      fs.unlinkSync(moved);
+      throw err;
+    }
+    fs.unlinkSync(moved);
+  } finally { release(); }
+}
+
+export function lockPolicy(path) {
+  return acquire(fs.realpathSync(path) + '.lock');
+}
+
+function acquire(lock) {
+  const token = randomUUID();
+  const tmp = `${lock}.${token}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ pid: process.pid, token }), { flag: 'wx' });
+    try { fs.linkSync(tmp, lock); }
+    catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      recoverLock(lock, token);
+      try { fs.linkSync(tmp, lock); }
+      catch (retry) {
+        if (retry.code === 'EEXIST') throw Error(`잠금 획득 실패: ${lock} (PID ${readOwner(lock).pid})`);
+        throw retry;
+      }
+    }
+  } finally { fs.rmSync(tmp, { force: true }); }
+  return () => {
+    if (readOwner(lock, true)?.token === token) fs.unlinkSync(lock);
+  };
+}
+
 function checkVector(name, arch, weights) {
   if (!Array.isArray(arch) || arch.length < 2 || !arch.every(n => Number.isSafeInteger(n) && n > 0))
     throw Error(`${name} 정책 구조가 잘못됐습니다`);

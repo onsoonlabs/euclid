@@ -28,9 +28,9 @@
 //
 // 결정론: 경기 시드도 섭동 난수도 **세대 번호**에서 유도한다 — 중단 후 재개해도 이어진다.
 
-import { readFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, realpathSync, existsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { parseArgs, loadPolicy, savePolicy } from './selfplay-storage.mjs';
+import { parseArgs, lockPolicy, loadPolicy, savePolicy } from './selfplay-storage.mjs';
 import { centeredRanks } from './selfplay-ranks.mjs';
 import { makeEvaluator, MODULES } from './selfplay-eval.mjs';
 
@@ -38,12 +38,17 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const L = (p) => JSON.parse(readFileSync(ROOT + 'data/' + p, 'utf8'));
 const cfg = L('engine.json'), com = L('commentary.json');
 const { gens: GENS, pop: POP, matches: MATCHES, half: HALF, sigma: SIGMA, lr: LR,
-  workers: WORKERS, policy: POLICY_PATH, log: LOG_PATH } = parseArgs(process.argv.slice(2));
+  workers: WORKERS, policy: policyPath, log: LOG_PATH } = parseArgs(process.argv.slice(2));
 
 // 결정론 난수(섭동용) — Math.random 금지
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function gauss(r) { const u = Math.max(1e-9, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
+const POLICY_PATH = realpathSync(policyPath);
+const release = lockPolicy(POLICY_PATH);
+try {
+if (existsSync(LOG_PATH) && realpathSync(LOG_PATH) === POLICY_PATH + '.lock')
+  throw Error('--log 경로는 정책 잠금 경로와 달라야 합니다');
 let pol = loadPolicy(POLICY_PATH);
 const ARCHES = {
   off: pol.arch || null,
@@ -52,13 +57,14 @@ const ARCHES = {
   def: pol.def?.arch || null,      // 수비 오프-볼(defball.js) — 박스를 지킬지도 자기대국이 찾는다
   duel: pol.duel?.arch || null,    // 1대1 경합(duel.js) — 언제 달려들지도 자기대국이 찾는다
 };
-let champ = {
+function champion(pol) { return {
   off: pol.weights.slice(),
   car: (pol.carrier?.weights || []).slice(),
   gk: (pol.gk?.weights || []).slice(),
   def: (pol.def?.weights || []).slice(),
   duel: (pol.duel?.weights || []).slice(),
-};
+}; }
+let champ = champion(pol);
 let gen = pol.generation || 0;
 
 // ── 워커 풀 ─────────────────────────────────────────────────
@@ -138,9 +144,10 @@ for (let g = 1; g <= GENS; g++) {
   const scale = (LR * SIGMA) / (2 * DIRS);
   if (!Number.isFinite(scale)) throw Error('off 가중치 갱신 배율이 유한수가 아닙니다');
   const adopted = u.some(x => x !== 0);
-  if (adopted) champ = unflatten(theta.map((x, i) => x + scale * step[i]));
+  const next = adopted ? unflatten(theta.map((x, i) => x + scale * step[i])) : null;
   gen++;
-  pol = savePolicy(POLICY_PATH, pol, gen, adopted ? champ : null);
+  pol = savePolicy(POLICY_PATH, pol, gen, next);
+  champ = champion(pol);
 
   const finite = fits.filter(Number.isFinite);
   const bestGd = finite.length ? Math.max(...finite) : 0;
@@ -156,3 +163,4 @@ for (let g = 1; g <= GENS; g++) {
 for (const w of pool) await w.terminate();
 console.log(`\n최종 세대 ${gen}`);
 console.log(`→ ${POLICY_PATH} 저장됨. 검증: npm run sim:realism`);
+} finally { release(); }
