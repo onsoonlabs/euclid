@@ -1,6 +1,6 @@
 import { copy, clamp, other, direction, carrier, player, teamPlayers, nearest, distance, move, control, segmentDistance, isOffside, createRng, hash, visual, startRestart } from './state.js';
 import { CARDS, command, legal, applyCommand } from './cards.js';
-import { passingOptions, isSwitchTarget } from './passing.js';
+import { passingOptions, isSwitchTarget, passGap, CONTEST_REACH } from './passing.js';
 export { passingOptions };
 export function chooseAction(s,cmd,rules,changes=[]) {
   const p=carrier(s), dir=direction(s,p.team), goalDistance=52.5-p.position.x*dir;
@@ -67,19 +67,19 @@ export function resolveEncounter(snapshot,userCommand,opponentIntent,rules) {
       const q=player(s,action.receiverId), atRelease=copy(s);
       if(isOffside(atRelease,p,q)) {emit('OFFSIDE',{actorId:q.id,team:q.team}); startRestart(s,'FREEKICK',enemy,q.position); beat(from,`${q.number}번, 패스 순간 오프사이드.`,'OFFSIDE',[p.id,q.id]); break;}
       const airborne=action.type!=='PASS';
-      const coverage=d=>airborne?distance(d.position,q.position):segmentDistance(d.position,p.position,q.position);
+      const coverage=d=>passGap(d,p,q,airborne);
       const blockers=teamPlayers(s,enemy).filter(d=>d.role!=='GK'&&!beaten.has(d.id)).sort((a,b)=>coverage(a)-coverage(b));
       const blocker=blockers[0], lane=coverage(blocker), length=distance(p.position,q.position);
       const support=teamPlayers(s,p.team).filter(a=>a.id!==p.id&&distance(a.position,q.position)<12).length;
       const attack=p.pass+clamp(lane*2+support*2-length*0.45,-rules.ratingCap,rules.ratingCap);
       // A remote defender cannot contest an open pass. In open space the
       // opposition is delivery difficulty; lofted balls are contested at landing.
-      const defence=lane<=5?blocker.defend+clamp(10-lane*3,-rules.ratingCap,rules.ratingCap):20+length*.45;
+      const defence=lane<=CONTEST_REACH?blocker.defend+clamp(10-lane*3,-rules.ratingCap,rules.ratingCap):20+length*.45;
       const success=contest(action.type,p,blocker,attack,defence,p.position);
       emit('PASS',{team:p.team,actorId:p.id,receiverId:q.id,position:copy(p.position),target:copy(q.position),mode:action.type,success,releaseHalf:atRelease.half});
       s.restart=null;
       if(success) {control(s,q); emit('RECEIVE',{actorId:q.id,team:q.team,airborne:action.type!=='PASS'}); beat(from,`${name(p)} → ${q.number}번, ${action.type==='CROSS'?'크로스':action.type==='AERIAL_PASS'?'큰 전환':'패스'} 연결.` ,action.type,[p.id,q.id,blocker.id]);}
-      else if(lane<=5) {
+      else if(lane<=CONTEST_REACH) {
         const dx=q.position.x-p.position.x,dz=q.position.z-p.position.z,t=clamp(((blocker.position.x-p.position.x)*dx+(blocker.position.z-p.position.z)*dz)/(dx*dx+dz*dz||1),0,1);
         move(blocker,airborne?q.position:{x:p.position.x+t*dx,z:p.position.z+t*dz});control(s,blocker);
         for(const a of [p,q])if(distance(a.position,blocker.position)<3)move(a,{x:a.position.x-dir*3,z:a.position.z+2});
