@@ -297,6 +297,7 @@
     }
     const p = state.pending.A;
     for (const btn of box.querySelectorAll('.scard')) {
+      btn.disabled = state.phase === 'FULLTIME';
       const on = state.stance.A[btn.dataset.g] === btn.dataset.o;
       const pend = p && p.group === btn.dataset.g && p.option === btn.dataset.o;
       btn.classList.toggle('on', on && !pend);
@@ -308,7 +309,7 @@
   function renderAdvice() {
     const t = $('advt'), b = $('advb');
     if (state.advice) {
-      t.textContent = '🎙️ ' + state.advice.text; t.classList.remove('advq'); b.disabled = false;
+      t.textContent = '🎙️ ' + state.advice.text; t.classList.remove('advq'); b.disabled = state.phase === 'FULLTIME';
     } else { t.textContent = '참모가 상황을 지켜보고 있습니다…'; t.classList.add('advq'); b.disabled = true; }
   }
 
@@ -324,7 +325,7 @@
         r.appendChild(btn);
       }
     }
-    for (const btn of r.children) btn.disabled = state.subs.A.left <= 0;
+    for (const btn of r.children) btn.disabled = state.phase === 'FULLTIME' || state.subs.A.left <= 0;
   }
 
   function deck() {

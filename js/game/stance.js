@@ -26,7 +26,7 @@ export function ensureStance(state, C) {
   state.pending = { A: null };
   state.subs = { A: { left: C.subs.limit, used: [] } };
   state.advice = null;                       // 참모 현재 조언 {id,text,suggest}
-  state.seq = { mode: 'BUILDUP', threat: null, since: 0, id: 0 };
+  state.seq = { mode: 'BUILDUP', threat: null, firstHalfB: { central: 0, wing: 0 }, since: 0, id: 0 };
   state._st = { oppNext: C.opponentAI.decideEvery, oppTele: null, adviceNext: 6, lastHint: null };
   applyStance(state, 'A', C, true);
   applyStance(state, 'B', C, true);
@@ -54,6 +54,7 @@ function applyStance(state, team, C, silent) {
  * 같은 그룹의 다른 옵션을 고르면 그 그룹만 바뀐다. rng 미소비.
  */
 export function selectStance(state, team, groupId, optionId, C) {
+  if (state.phase === 'FULLTIME') return { ok: false, reason: '경기가 끝났습니다' };
   ensureStance(state, C);
   const g = groupById(C, groupId), o = optById(g, optionId);
   if (!g || !o) return { ok: false, reason: '없는 카드' };
@@ -81,11 +82,15 @@ export function halftimeBrief(state, C) {
   out.push({ who: '요약', text: `전반 ${state.score.A} : ${state.score.B} · 점유 ${poss}% · 유효슈팅 ${st.onTarget.A}-${st.onTarget.B} · xG ${st.xg.A.toFixed(1)}-${st.xg.B.toFixed(1)}` });
 
   // 참모: 전반에 상대가 어디로 왔는지 → 후반 대비를 '질의'
-  const threat = state.seq && state.seq.threat === 'wing' ? 'wing' : 'central';
-  out.push({ who: '참모', text: threat === 'wing'
-    ? '전반 내내 상대가 측면으로 왔습니다. 후반도 그럴 겁니다 — 측면 수비로 잠글까요?'
-    : '상대가 중앙만 노렸습니다. 후반은 중앙을 두껍게 가는 게 맞습니다 — 어떻게 할까요?',
-    suggest: { group: 'defend_zone', option: threat } });
+  const ticks = state.seq?.firstHalfB;
+  if (ticks && ticks.central !== ticks.wing) {
+    const zone = ticks.wing > ticks.central ? 'wing' : 'central';
+    const pct = Math.round(100 * ticks[zone] / (ticks.central + ticks.wing));
+    out.push({ who: '참모', text: zone === 'wing'
+      ? `전반에 상대가 공을 가진 시간의 ${pct}%는 측면이었습니다. 후반엔 측면 수비로 잠글까요?`
+      : `전반에 상대가 공을 가진 시간의 ${pct}%는 중앙이었습니다. 후반엔 중앙을 두껍게 할까요?`,
+      suggest: { group: 'defend_zone', option: zone } });
+  }
 
   if (diff < 0) out.push({ who: '참모', text: '지고 있습니다. 후반엔 던져야 합니다.', suggest: { group: 'mentality', option: 'all_out' } });
   else if (diff > 0) out.push({ who: '참모', text: '앞서고 있습니다. 라인을 내려 지킬까요?', suggest: { group: 'line', option: 'down' } });
@@ -99,6 +104,7 @@ export function halftimeBrief(state, C) {
 
 /** 참모 조언 그대로 받아들이기 → 그 스탠스를 낸다. */
 export function acceptAdvice(state, C) {
+  if (state.phase === 'FULLTIME') return { ok: false, reason: '경기가 끝났습니다' };
   ensureStance(state, C);
   if (!state.advice) return { ok: false, reason: '조언 없음' };
   const s = state.advice.suggest;
@@ -109,6 +115,7 @@ export function acceptAdvice(state, C) {
 
 /** 교체 투입. 역할별로 확률을 올리되 0%가 나올 수도 있다(음수 없음 — 프로토). */
 export function playSub(state, role, C) {
+  if (state.phase === 'FULLTIME') return { ok: false, reason: '경기가 끝났습니다' };
   ensureStance(state, C);
   const S = state.subs.A;
   if (S.left <= 0) return { ok: false, reason: '교체 소진' };
@@ -138,6 +145,7 @@ function stepSeq(state, C) {
   const d = dBallOwn(dir, state.ball.position.x);
   const passes = state._seqPasses || 0;
   const threat = Math.abs(state.ball.position.z) > 18 ? 'wing' : 'central';
+  if (state.half === 1 && poss === 'B') s.firstHalfB[threat]++;
   const elapsed = state.clockSeconds - s.since;
 
   if (s.mode === 'BUILDUP') {
