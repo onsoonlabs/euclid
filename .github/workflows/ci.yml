@@ -20,4 +20,6 @@ jobs:
         with:
           node-version: 22
       - name: JS 문법 검사
-        run: find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+        run: find . -type f \( -name '*.js' -o -name '*.mjs' \) -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Director 회귀 검사
+        run: npm run test:director
