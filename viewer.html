@@ -81,7 +81,7 @@
   .subrow { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
   .subbtn { font-size: 12px; padding: 6px 12px; background: #182028; border: 1px dashed #38465a; color: #b9c4d2; border-radius: 8px; }
   .subbtn:hover:not(:disabled) { background: #202b36; } .subbtn:disabled { opacity: 0.35; cursor: not-allowed; }
-  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(12px); background: #2a1f22; color: #ffb4ac; border: 1px solid #5a3238; padding: 9px 16px; border-radius: 9px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 20; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(12px); background: #2a1f22; color: #ffb4ac; border: 1px solid #5a3238; padding: 9px 16px; border-radius: 9px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 42; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   @media (max-width: 820px) { .main { grid-template-columns: 1fr; } .statrow { grid-template-columns: 1fr 1fr; } }
   /* 감독 스탠스 카드 — 그룹당 3열(밸런스 + 상반 2). 기본은 항상 밸런스가 켜져 있다. */
@@ -351,27 +351,39 @@
   }
 
   // ── 하프타임: 참모 질의 + 선수 제안 → 유저가 고쳐 잡고 '후반 시작' ──
-  let htBuilt = false;
+  let htButtons = null;
+  function syncHtButtons() {
+    const p = state.pending.A;
+    for (const { btn, group, option } of htButtons) {
+      const pending = p?.group === group && p.option === option;
+      const applied = state.stance.A[group] === option && p?.group !== group;
+      const label = pending ? '전달 예정' : applied ? '적용됨' : '받아들이기';
+      if (btn.textContent !== label) btn.textContent = label;
+      if (btn.disabled !== (pending || applied)) btn.disabled = pending || applied;
+    }
+  }
   function halftime() {
     const on = state.phase === 'HALFTIME';
     $('ht').classList.toggle('show', on); $('htback').classList.toggle('show', on);
-    if (!on) { htBuilt = false; return; }
-    if (htBuilt) return;
-    htBuilt = true;
+    if (!on) { htButtons = null; return; }
+    if (htButtons) return syncHtButtons();
+    htButtons = [];
     const box = $('ht'); box.innerHTML = '<h3>하프타임</h3>';
     for (const b of halftimeBrief(state, stc)) {
       const row = document.createElement('div'); row.className = 'htrow';
       row.innerHTML = `<div class="htw">${b.who}</div><div class="htt">${b.text}</div>`;
       if (b.suggest) {
-        const btn = document.createElement('button'); btn.className = 'htb'; btn.textContent = '받아들이기';
-        btn.onclick = () => { selectStance(state, 'A', b.suggest.group, b.suggest.option, stc); btn.textContent = '적용됨'; btn.disabled = true; };
+        const btn = document.createElement('button'); btn.className = 'htb';
+        const { group, option } = b.suggest;
+        htButtons.push({ btn, group, option });
+        btn.onclick = () => { const r = selectStance(state, 'A', group, option, stc); if (!r.ok) toast(r.reason); syncHtButtons(); };
         row.appendChild(btn);
       }
       box.appendChild(row);
     }
     const go = document.createElement('button'); go.className = 'htgo'; go.textContent = '후반 시작 ▶';
     go.onclick = () => { state.resumeRequested = true; $('ht').classList.remove('show'); $('htback').classList.remove('show'); };
-    box.appendChild(go);
+    box.appendChild(go); syncHtButtons();
   }
 
   function frame(now) {
@@ -392,7 +404,7 @@
     // pol 을 안 넘기면 관전 화면만 정책 꺼진 옛 엔진이 된다 — 디자이너가 학습 결과가 아닌 것을 보게 된다.
     state = createMatch(seed, cfg, com, stc, pol);
     state.haltAtHalftime = true;        // 하프타임에 멈춘다(참모 질의·선수 제안)
-    acc = 0; feedId = 0; htBuilt = false; $('feed').innerHTML = ''; $('ht').classList.remove('show'); $('htback').classList.remove('show');
+    acc = 0; feedId = 0; htButtons = null; $('feed').innerHTML = ''; $('ht').classList.remove('show'); $('htback').classList.remove('show');
   }
   window.__dbg = { state: () => state, tick: (n) => { for (let i = 0; i < (n || 1); i++) tick(state); return state.clockSeconds; } };
 
