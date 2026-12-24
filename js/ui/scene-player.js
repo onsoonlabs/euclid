@@ -9,7 +9,15 @@ export function interpolate(frame,reduced=false) {
 export class ScenePlayer {
   constructor(canvas,radar,onFailure=()=>{}){this.canvas=canvas;this.radar=radar;this.images={};this.manifest={assets:{}};this.failed=[];this.onFailure=onFailure;}
   async load() {
-    this.manifest=await (await fetch('assets/director/manifest.json')).json();
+    try{
+      const response=await fetch('assets/director/manifest.json');
+      if(!response.ok)throw new Error(response.statusText);
+      const manifest=await response.json();
+      if(!manifest?.assets||typeof manifest.assets!=='object'||Array.isArray(manifest.assets))throw new Error('Missing assets');
+      this.manifest=manifest;
+    }catch{
+      this.manifest={assets:{}};this.images={};this.onFailure('manifest');return;
+    }
     const load=([name,a])=>new Promise(resolve=>{const img=new Image(),timer=setTimeout(resolve,3000);img.onload=()=>{clearTimeout(timer);this.images[name]=img;resolve();};img.onerror=()=>{clearTimeout(timer);this.failed.push(name);this.onFailure(name);resolve();};img.src=a.path;});
     const entries=Object.entries(this.manifest.assets).filter(([,a])=>a.kind!=='card'),first=['stadium-empty','striker-ready','defender-ready','keeper-ready'];
     await Promise.all(entries.filter(([name])=>first.includes(name)).map(load));
@@ -21,7 +29,7 @@ export class ScenePlayer {
     if(!this.images[key])key=fallback;
     const img=this.images[key],meta=this.manifest.assets[key];let contact=null,actorTop=y-height;
     ctx.save();
-    if(img){
+    if(img&&meta){
       const b=meta.contentBounds,anchor=meta.anchors?.ground?.point??meta.anchors?.groundProjection?.point??[(b[0]+b[2])/2,b[3]];
       if(face){
         const size=Math.min(b[2]-b[0],(b[3]-b[1])*.32);

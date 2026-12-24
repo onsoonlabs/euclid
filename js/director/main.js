@@ -18,7 +18,8 @@ try {
  function syncProfile(){$('profile').value=game.state.profile;}
  syncProfile();
  if(!outcome&&!FIXTURES[fixture]&&stored!==null&&incompatibleRecord===null)storage.restored(game.snapshot());
- const scene=new ScenePlayer($('scene'),$('radar'),()=>{assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';});await scene.load();
+ function missingArt(){assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';}
+ const scene=new ScenePlayer($('scene'),$('radar'),missingArt);await scene.load();
  $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(outcome){$('inspection').hidden=false;for(const [id,name] of Object.entries({PASS:'패스 연결',INTERCEPT:'패스 차단',CARRY:'돌파 성공',TACKLE:'돌파 실패',GOAL:'골',SAVE:'선방',MISS:'빗나감'})){const o=document.createElement('option');o.value=id;o.textContent=name;$('outcome-select').append(o);}$('outcome-select').value=outcome;$('outcome-select').onchange=()=>{game=outcomeGame(rules,$('outcome-select').value);syncProfile();lastPhase='';};}
  let savedPhase='';
@@ -26,7 +27,7 @@ try {
  function restart(seed,profile=$('profile').value,replayInputs=null,slice=false){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncProfile();cardKey='';lastPhase='';notice='';game.view.slice=slice;incompatibleRecord=null;save(true);}
  function queue(id,selectedSide=game.view.side){if(game.replayInputs||storage.conflicted)return;const error=game.queue(command(id,selectedSide),crypto.randomUUID());if(!error||game.pending.id!=='hold')game.view.side=error?game.pending.side:selectedSide;if(!error&&game.phase==='HALFTIME')game.advancePhase();if(!error&&game.phase==='FLOW')game.advancePhase();if(!error&&game.phase==='COMMAND')game.commit();notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
  // Keep both sets mounted: no-store must not turn possession changes into image downloads.
- $('cards').replaceChildren(...rules.enabledCards.map(id=>{const c=CARDS[id],button=document.createElement('button'),i=rules.enabledCards.filter(key=>CARDS[key].kind===c.kind).indexOf(id);button.className='card';button.dataset.card=id;button.setAttribute('aria-label',c.name);button.innerHTML=`${c.art?`<img class="art" src="${scene.manifest.assets[c.art].path}" alt="">`:'<div class="symbol">↗</div>'}<span class="key">${i+1}</span><span class="copy"><strong>${c.name}</strong><small>${c.detail}</small></span>`;const image=button.querySelector('img');if(image)image.onerror=()=>{const symbol=document.createElement('div');symbol.className='symbol';symbol.textContent='↗';image.replaceWith(symbol);assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';};button.onclick=()=>queue(id);return button;}));
+ $('cards').replaceChildren(...rules.enabledCards.map(id=>{const c=CARDS[id],path=scene.manifest.assets[c.art]?.path,button=document.createElement('button'),i=rules.enabledCards.filter(key=>CARDS[key].kind===c.kind).indexOf(id);button.className='card';button.dataset.card=id;button.setAttribute('aria-label',c.name);if(c.art&&!path)missingArt();button.innerHTML=`${path?`<img class="art" src="${path}" alt="">`:'<div class="symbol">↗</div>'}<span class="key">${i+1}</span><span class="copy"><strong>${c.name}</strong><small>${c.detail}</small></span>`;const image=button.querySelector('img');if(image)image.onerror=()=>{const symbol=document.createElement('div');symbol.className='symbol';symbol.textContent='↗';image.replaceWith(symbol);missingArt();};button.onclick=()=>queue(id);return button;}));
  function resumeBlocked(){return storage.conflicted||incompatibleRecord!==null;}
  $('pause').onclick=()=>{if(resumeBlocked())return;game.paused=!game.paused;save();};
  $('speed').onclick=()=>{game.speed=game.speed===4?1:game.speed*2;save();};

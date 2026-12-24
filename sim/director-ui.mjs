@@ -44,8 +44,8 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
  }
  const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(tag){return new Element(tag);},addEventListener(type,fn){this[type]=fn;}};
  class ScenePlayer {
-  constructor(){this.manifest={assets:new Proxy({},{get:()=>({path:'test.webp'})})};}
-  async load(){}
+  constructor(canvas,radar,onFailure){this.onFailure=onFailure;this.manifest={assets:fail.manifest?{}:new Proxy({},{get:()=>({path:'test.webp'})})};}
+  async load(){if(fail.manifest)this.onFailure('manifest');}
   draw(frame,reduced){frames.push({kind:frame.kind,cut:frame.cut,text:frame.text});return interpolate(frame,reduced);}
  }
  await runInNewContext(`(async()=>{${source}\n})()`,{
@@ -63,6 +63,21 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
  }
  return {elements,frames,raw,press,document,get reasonCalls(){return reasonCalls;},get match(){return match;},get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
+}
+
+{
+ const fail={manifest:true},ui=await screen(null,fail),el=id=>ui.elements.get(id);
+ el('begin').click();ui.step();assert.equal(ui.record().phase,'FLOW');
+ assert.match(el('notice').textContent,/일부 그림을 불러오지 못해 기본 표시로 진행합니다/);
+ for(const card of el('cards').children){assert.match(card.innerHTML,/class="symbol">↗/);assert.equal(card.querySelector('img'),null);}
+ el('cards').children.find(e=>e.dataset.card==='support_flank').click();
+ assert.equal(ui.record().phase,'PRESENT');assert.equal(ui.record().inputLog[0].command.id,'support_flank');
+ const restored=await screen(ui.raw(),fail);restored.step();
+ assert.equal(restored.elements.get('game').dataset.phase,'PRESENT');
+ restored.elements.get('pause').click();restored.step();assert.equal(restored.record().paused,false);
+ const prior=JSON.stringify({...ui.record(),version:'old'}),old=await screen(prior,fail);old.step();
+ old.elements.get('export-prior').click();assert.equal(await old.download(),prior);
+ console.log('PASS main.js without manifest: symbols, start, commit, restore, resume and prior export');
 }
 
 for(const [snapshot,message] of [[JSON.stringify({...JSON.parse(new DirectorMatch(rules).snapshot()),version:'old'}),/규칙이 바뀌/],['{oops',/손상/]]){
