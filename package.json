@@ -21,7 +21,8 @@
     "sim:selfplay-test": "node sim/selfplay-storage-test.mjs",
     "selfplay": "node sim/selfplay.mjs",
     "sim:diagnose": "node sim/diagnose.mjs",
-    "test:director": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && node sim/director-playthrough.mjs",
-    "test:director:quick": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs"
+    "sim:capture": "node sim/viewer-capture-test.mjs",
+    "test:director": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:capture && node sim/director-playthrough.mjs",
+    "test:director:quick": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:capture"
   }
 }
