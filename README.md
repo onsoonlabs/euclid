@@ -4,23 +4,26 @@
 
 ## 실행과 조작
 
-`npm start` 후 **http://localhost:8642/** 를 연다. Python 3와 Node.js를 사용하며 추가 패키지 설치는 필요 없다. macOS에서는 `start.command`도 사용할 수 있다.
+저장소 루트에서 `npm start`를 실행하고 **http://localhost:8642/** 를 연다. 서버는 Python 3만 있으면 되고 추가 패키지 설치는 필요 없다. Node.js가 없으면 `python3 tools/serve.py 8642`를 실행한다. macOS에서는 `start.command`를 더블클릭해도 된다.
+
+시작 화면은 2초 뒤 자동으로 경기로 넘어간다. 상대 성향이나 **첫 세 국면**을 고르려면 `Space`로 멈춘 뒤 고른다.
 
 - 카드를 누르면 즉시 확정한다. 지시 이름 → 이동 선수 → 홍림 → 청해 → 공/얼굴 → 실제 결과를 짧게 보여준다. 입력이 없으면 6초 후 기본 유지로 진행한다.
 - `1`–`3`: 즉시 카드 확정, `←`/`→`: 측면, `Enter`/`Esc`: 기본 유지로 진행, `Space`: 일시정지.
 - 1×/2×/4×와 결과 스킵은 판정을 바꾸지 않는다. 명령창은 배속과 관계없이 6초다.
-- 한 국면의 선택 외 재생은 6.5초다. 한 경기에는 전후반과 20~28국면이 있고, 무입력 1배속도 6분 안에 끝난다. 새로고침하면 저장된 경기가 일시정지 상태로 복원된다.
-- 첫 화면의 **첫 세 국면**은 무입력 약 39.5초다. 두 선택을 나란히 보는 비교 화면은 [director-lab.html](director-lab.html)이다.
+- 한 국면의 선택 외 재생은 6.5초다. 한 경기에는 전후반과 20~28국면이 있고, 무입력 1배속도 6분 안에 끝난다.
+- 첫 화면의 **첫 세 국면**은 무입력 약 39.5초다. 두 선택을 나란히 보는 비교 화면은 서버를 켠 뒤 http://localhost:8642/director-lab.html 에서 연다.
+- 진행 중인 경기는 브라우저의 localStorage 한 칸에 저장되고, 새로고침하면 일시정지 상태로 복원된다. 같은 브라우저와 같은 주소에서만 이어지며, 새 경기나 첫 세 국면을 시작하면 이전 기록을 덮어쓴다. **기록 저장**은 JSON 파일로 내보내기만 하고, 파일을 다시 불러오는 기능은 없다.
 
 공격 지시는 측면 지원·반대쪽 전환·중앙 침투, 수비 지시는 측면 압박·중앙 차단·후퇴 지연이다. 카드는 확률 보너스를 직접 더하지 않는다. 바뀐 선수 위치와 행동을 공통 판정기가 처리한다.
 
 ## 검증과 현재 한계
 
-`npm run test:director:quick`은 핵심 계약·카드별 이득/대가·에셋 연결을 검사한다. `npm run test:director`는 여기에 400경기 완주와 320회 결정론 비교를 포함한다. 실행 증거와 남은 일은 [진행 문서](docs/director-progress.md), 구현 계약은 [정본 계획](docs/director_game_plan.md)을 본다.
+검사는 Node.js로 실행하며 자동 검사는 Node.js 22를 쓴다. `npm run test:director:quick`은 핵심 계약·카드별 이득/대가·에셋 연결을 검사한다. `npm run test:director`는 여기에 400경기 완주와 320회 결정론 비교를 포함한다. 실행 증거와 남은 일은 [진행 문서](docs/director-progress.md), 구현 계약은 [정본 계획](docs/director_game_plan.md)을 본다.
 
 로컬에서 Pillow로 배포 화질을 검사하려면 `python3 -B tools/director-image-quality.py`를 실행한다. `--self-test`는 열화 감지를 확인하고 `--write-baseline`은 기준값을 갱신한다.
 
-현재 판정 버전은 `director-1.0.2`이다. 같은 판정 버전·규칙에서 시드와 명령 기록이 같으면 결과가 같다. 판정 버전이나 진행 시간 설정이 달라진 저장은 자동 변환하지 않는다. 이전 기록을 내보내거나 새 경기를 시작할 수 있다. 이번 화면 변경의 기준은 [이슈 #19](https://github.com/onsoonlabs/euclid/issues/19)와 [경기 문법 조사](docs/reference/captain_tsubasa_match_grammar.md)다. 기존 계획의 24초 국면·예약 후 확정 계약은 이 지시로 교체됐다.
+현재 판정 버전은 `director-1.0.2`이다. 같은 판정 버전·규칙에서 시드, 상대 성향, 명령 기록이 모두 같으면 결과가 같다. 문제를 알릴 때는 시드, 상대 성향, 몇 번째 국면인지, 확정한 지시를 함께 남긴다. 경기가 끝난 뒤 **기록 저장**으로 받은 파일에는 이 정보가 모두 들어 있다. 판정 버전이나 진행 시간 설정이 달라진 저장은 자동 변환하지 않는다. 이전 기록을 내보내거나 새 경기를 시작할 수 있다. 화면 변경의 기준은 [이슈 #19](https://github.com/onsoonlabs/euclid/issues/19)와 [경기 문법 조사](docs/reference/captain_tsubasa_match_grammar.md)다. 기존 계획의 24초 국면·예약 후 확정 계약은 이 지시로 교체됐다.
 
 기술 검증과 재미 검증은 구분한다. 고정 시드 400경기에서 합계 1,027회 슛·342골이 발생했다. 경기당 약 2.57회 슛·0.86골이며, 청해와 홍림의 합계도 비대칭이다. 네 입력 전략과 상대 프로필을 섞은 검사이므로 승률 균형을 증명하지 않는다. **공격 기회와 선택의 재미는 사람 플레이 평가가 남아 있다.**
 
@@ -32,4 +35,4 @@ Higgsfield로 생성한 이미지 25개의 WebP 배포본(합계 약 7.35 MiB)�
 - `js/ui/scene-player.js`: 판정 기록으로 장면과 전술 필드를 그린다.
 - `data/director/rules.json`: 판정과 진행의 조정값.
 - `assets/director/manifest.json`: 생성 에셋 출처·크기·해시·배치 기준점. [제작 노트](assets/director/production-notes.md), [예산 장부](docs/director-probes/generation-ledger.json).
-- 기존 연구 화면은 [viewer.html](viewer.html), 당시 안내는 [연구 README](docs/legacy_research_readme.md)에 보존했다. `js/game/` 연구 엔진은 새 제품의 완료 조건이 아니다.
+- 기존 연구 화면은 서버를 켠 뒤 http://localhost:8642/viewer.html 에서 열고, 당시 안내는 [연구 README](docs/legacy_research_readme.md)에 보존했다. `js/game/` 연구 엔진은 새 제품의 완료 조건이 아니다.
