@@ -241,6 +241,20 @@ for(const phase of ['FLOW','COMMAND','HALFTIME']){
  const game=new DirectorMatch(rules,42);
  while(game.phase!==phase)game.advancePhase();
  const ui=await screen(game.snapshot());
+ ui.elements.get('pause').click();ui.step();
+ const before=ui.writes,card=phase==='HALFTIME'?'screen_middle':'support_flank';
+ ui.elements.get('cards').children.find(e=>e.dataset.card===card).click();
+ const state=()=>[ui.match.phase,ui.match.records.length,ui.writes-before];
+ const expected=['PRESENT',game.records.length+1,1];
+ assert.deepEqual(state(),expected,phase+' click');
+ ui.step();assert.deepEqual(state(),expected,phase+' first frame');
+ console.log(`PASS main.js ${phase} click commits and saves once before the first frame`);
+}
+
+for(const phase of ['FLOW','COMMAND','HALFTIME']){
+ const game=new DirectorMatch(rules,42);
+ while(game.phase!==phase)game.advancePhase();
+ const ui=await screen(game.snapshot());
  ui.elements.get('pause').click(); // Restored screens start paused.
  ui.step();
  const card=phase==='HALFTIME'?'screen_middle':'support_flank';
@@ -310,7 +324,12 @@ for(const phase of ['FLOW','COMMAND']){
  assert(el('left').disabled&&el('right').disabled&&el('hold').disabled);
  ui.press('ArrowRight');ui.press('Enter');ui.press('Escape');ui.step();
  assert.equal(el('left')['aria-pressed'],true);assert.equal(ui.record().records.length,0);
- el('pause').click();for(let i=0;i<28;i++)ui.step(100);
+ el('pause').click();const before=ui.writes;
+ for(let i=0;i<27;i++)ui.step(100);
+ assert.deepEqual([el('game').dataset.phase,ui.writes-before],['FLOW',0]);
+ ui.step(100);
+ assert.deepEqual([el('game').dataset.phase,ui.record().phase,ui.writes-before],['PRESENT','PRESENT',1]);
+ console.log('PASS main.js replay commits and saves on the first COMMAND frame');
  assert.equal(ui.reasonCalls,0);
  assert.deepEqual(ui.record().inputLog,game.replayInputs);assert.equal(el('right')['aria-pressed'],true);
  console.log('PASS main.js replay locks side controls and follows the recorded side');
