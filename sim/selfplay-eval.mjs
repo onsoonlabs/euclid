@@ -6,8 +6,7 @@
 
 import { createMatch, tick } from '../js/game/match.js';
 import { FIELD } from '../js/game/field.js';
-
-export const MODULES = ['off', 'car', 'gk', 'def', 'duel'];
+import { teamPolicy } from './selfplay-policy.mjs';
 
 /** 경기가 **성립했는가**만 본다. 축구다운가는 여기서 판정하지 않는다.
  *
@@ -31,18 +30,8 @@ export const VIABLE = {
 
 /** 평가기 하나. cfg·아키텍처·경기 길이를 묶어 두고 duel(도전자, 챔피언) 만 부르면 된다. */
 export function makeEvaluator({ cfg, com, arch, matches, half }) {
-  const { off: ARCH, car: CARCH, gk: GARCH, def: DARCH, duel: UARCH } = arch;
-
-  const mk = (v) => ({
-    arch: ARCH, weights: v.off,
-    carrier: { arch: CARCH, weights: v.car },
-    ...(GARCH ? { gk: { arch: GARCH, weights: v.gk } } : {}),
-    ...(DARCH ? { def: { arch: DARCH, weights: v.def } } : {}),
-    ...(UARCH ? { duel: { arch: UARCH, weights: v.duel } } : {}),
-  });
-
   function play(seed, wA, wB) {
-    const s = createMatch(seed, cfg, com, null, { A: mk(wA), B: mk(wB) });
+    const s = createMatch(seed, cfg, com, null, { A: teamPolicy(arch, wA), B: teamPolicy(arch, wB) });
     s.halfSeconds = half;
 
     const ballXs = [];

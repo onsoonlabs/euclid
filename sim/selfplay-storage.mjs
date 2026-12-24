@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { policyModules } from './selfplay-policy.mjs';
 import { paramCount } from '../js/game/policy.js';
 
 export function parseArgs(argv, cores = availableParallelism()) {
@@ -109,26 +110,22 @@ function checkVector(name, arch, weights) {
 
 export function loadPolicy(path) {
   const pol = JSON.parse(fs.readFileSync(path, 'utf8'));
-  checkVector('off', pol.arch, pol.weights);
-  for (const key of ['carrier', 'gk', 'def', 'duel']) {
-    if (key !== 'carrier' && !Object.hasOwn(pol, key)) continue;
-    checkVector(key, pol[key]?.arch, pol[key]?.weights);
+  for (const [k, key] of policyModules(pol)) {
+    const part = key ? pol[key] : pol;
+    checkVector(key || k, part?.arch, part?.weights);
   }
   return pol;
 }
 
 export function savePolicy(path, pol, generation, champ) {
   if (champ === null) return writePolicy(path, { ...pol, generation });
-  function rounded(name, arch, weights) {
-    checkVector(name, arch, weights);
-    return weights.map(x => +x.toFixed(4));
-  }
-  const next = { ...pol, generation, weights: rounded('off', pol.arch, champ.off),
-    carrier: { arch: pol.carrier.arch, weights: rounded('carrier', pol.carrier.arch, champ.car) } };
-  for (const key of ['gk', 'def', 'duel']) {
-    if (!Object.hasOwn(pol, key)) continue;
-    const { arch, features } = pol[key];
-    next[key] = { arch, ...(key === 'duel' ? { features } : {}), weights: rounded(key, arch, champ[key]) };
+  const next = { ...pol, generation };
+  for (const [k, key] of policyModules(pol)) {
+    const { arch, features } = key ? pol[key] : pol;
+    checkVector(key || k, arch, champ[k]);
+    const weights = champ[k].map(x => +x.toFixed(4));
+    if (key) next[key] = { arch, ...(key === 'duel' ? { features } : {}), weights };
+    else next.weights = weights;
   }
   return writePolicy(path, next);
 }
