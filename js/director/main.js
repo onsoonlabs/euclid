@@ -1,4 +1,5 @@
 import { DirectorMatch } from './match.js';
+import { createMatchStorage } from './storage.js';
 import { CARDS,command,cardButtonReason } from './cards.js';
 import { stats } from './resolve.js';
 import {distance,direction} from './state.js';
@@ -11,13 +12,14 @@ try {
  const response=await fetch('data/director/rules.json');if(!response.ok)throw new Error('경기 규칙을 불러오지 못했습니다.');const rules=await response.json();
  let game=new DirectorMatch(rules,42),side='left',cardKey='',lastPhase='',lastTime=performance.now(),lastSave=0,notice='',assetNotice='',sliceMode=false,incompatibleRecord=null;
  const outcome=new URLSearchParams(location.search).get('outcome');
- const stored=localStorage.getItem(storageKey);if(outcome){game=outcomeGame(rules,outcome);notice='고정 시드의 판정 장면입니다. 재개 또는 결과 스킵으로 계속하세요.';}else if(fixture&&FIXTURES[fixture]){game=fixtureGame(rules,fixture);notice=FIXTURES[fixture].title;}else if(stored){try{game=DirectorMatch.restore(stored,rules);notice='저장된 경기입니다. 재개하면 이어집니다.';}catch(error){notice=error.message;incompatibleRecord=stored;game.paused=true;}}
+ const storage=createMatchStorage(()=>localStorage,storageKey),stored=storage.read();
+ if(outcome){game=outcomeGame(rules,outcome);notice='고정 시드의 판정 장면입니다. 재개 또는 결과 스킵으로 계속하세요.';}else if(fixture&&FIXTURES[fixture]){game=fixtureGame(rules,fixture);notice=FIXTURES[fixture].title;}else if(stored!==null){try{game=DirectorMatch.restore(stored,rules);notice='저장된 경기입니다. 재개하면 이어집니다.';}catch(error){notice=error.message;incompatibleRecord=stored;game.paused=true;}}
  function syncSelection(){const s=game.commandSnapshot();side=game.pending.id!=='hold'?game.pending.side:s.ball.z*direction(s,'A')>0?'right':'left';$('profile').value=game.state.profile;}
  syncSelection();
  const scene=new ScenePlayer($('scene'),$('radar'),()=>{assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';});await scene.load();
  $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(outcome){$('inspection').hidden=false;for(const [id,name] of Object.entries({PASS:'패스 연결',INTERCEPT:'패스 차단',CARRY:'돌파 성공',TACKLE:'돌파 실패',GOAL:'골',SAVE:'선방',MISS:'빗나감'})){const o=document.createElement('option');o.value=id;o.textContent=name;$('outcome-select').append(o);}$('outcome-select').value=outcome;$('outcome-select').onchange=()=>{game=outcomeGame(rules,$('outcome-select').value);syncSelection();lastPhase='';};}
- function save(){if(outcome||incompatibleRecord)return;try{localStorage.setItem(storageKey,game.snapshot());}catch{notice='이 브라우저에 기록을 저장할 공간이 부족합니다.';}}
+ function save(){if(outcome||incompatibleRecord!==null)return;storage.write(game.snapshot());}
  function restart(seed,profile=$('profile').value,replayInputs=null){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncSelection();cardKey='';lastPhase='';notice='';sliceMode=false;incompatibleRecord=null;save();}
  function queue(id,selectedSide=side){if(game.replayInputs)return;const error=game.queue(command(id,selectedSide),crypto.randomUUID());if(!error&&game.phase==='HALFTIME')game.advancePhase();if(!error&&game.phase==='FLOW')game.advancePhase();if(!error&&game.phase==='COMMAND')game.commit();notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
  // Keep both sets mounted: no-store must not turn possession changes into image downloads.
@@ -64,7 +66,7 @@ try {
    const live=owner&&nearest?`${Math.abs(owner.position.z)>14?'측면':'중앙'}에서 ${owner.team==='A'?'청해':'홍림'} ${owner.number}번 소유. 수비수까지 ${Math.round(distance(owner.position,nearest.position))}m.`:'';
    $('caption').textContent=game.phase==='FLOW'?live:projection.text;
    $('directive').hidden=projection.cut!=='directive';$('directive').textContent=projection.cut==='directive'?projection.text:'';
-   $('export-prior').hidden=!incompatibleRecord;
+   $('export-prior').hidden=incompatibleRecord===null;
    $('welcome').hidden=game.phase!=='READY';$('review').hidden=game.phase!=='REVIEW'&&game.phase!=='HALFTIME';
    $('observation').textContent=game.phase==='FLOW'?live+' 상대의 준비 동작을 살펴보세요.':game.flow?.observation.text??'선수와 공의 위치를 여기에서 함께 확인합니다.';
    $('advice').textContent=game.flow&&['FLOW','COMMAND'].includes(game.phase)?`참모 제안 · ${CARDS[game.flow.advice.id].name}`:'';
@@ -73,7 +75,7 @@ try {
    $('countdown').hidden=game.phase!=='COMMAND';$('countdown').value=game.phase==='COMMAND'?game.remaining:0;
    $('left').disabled=!!game.replayInputs;$('right').disabled=!!game.replayInputs;$('left').setAttribute('aria-pressed',side==='left');$('right').setAttribute('aria-pressed',side==='right');
    const displayed=['PRESENT','ADVANCE'].includes(game.phase)?game.resolution.committedCommand:game.pending;
-   $('pending').textContent=CARDS[displayed.id].name;$('consequence').textContent=CARDS[displayed.id].cost;$('notice').textContent=[notice,assetNotice].filter(Boolean).join(' ');
+   $('pending').textContent=CARDS[displayed.id].name;$('consequence').textContent=CARDS[displayed.id].cost;
    $('hold').disabled=!['FLOW','COMMAND','HALFTIME'].includes(game.phase)||!!game.replayInputs;
    const snapshot=game.commandSnapshot(),attack=snapshot.possessionTeam==='A',ids=rules.enabledCards.filter(id=>CARDS[id].kind===(attack?'attack':'defence'));
    const key=ids.join(',');if(cardKey!==key){cardKey=key;for(const button of $('cards').children)button.hidden=!ids.includes(button.dataset.card);}
@@ -89,6 +91,7 @@ try {
        for(const id of ['replay','retry','export'])$(id).hidden=game.phase==='HALFTIME';
      }
    }
+   $('notice').textContent=[notice,assetNotice,storage.notice].filter(Boolean).join(' ');
  }
  function loop(now) {
    const elapsed=Math.min(.1,(now-lastTime)/1000);lastTime=now;game.tick(elapsed);
