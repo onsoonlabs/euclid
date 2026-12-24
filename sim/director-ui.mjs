@@ -1,3 +1,4 @@
+import {playUntil} from './director-strategy.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
@@ -474,4 +475,22 @@ for(const phase of ['FLOW','COMMAND','HALFTIME']){
  ui.press(' ');assert(ui.record().paused);ui.press('ArrowRight');assert.equal(ui.record().view.side,'right');
  ui.press('ArrowLeft');ui.press('1');assert.deepEqual(ui.record().inputLog[0].command,command('support_flank'));
  console.log('PASS main.js ignores repeats and modifiers while Space, arrows and numbers work');
+}
+
+{
+ const game=playUntil(rules,42,2,22);
+ const ui=await screen(game.snapshot()),labels={};
+ ui.elements.get('pause').click();
+ for(let i=0;i<100;i++){
+  ui.step(50);
+  const frame=ui.frames.at(-1);
+  if(frame.cut==='result'||frame.kind==='ADVANCE'||frame.kind==='FLOW'){
+   labels[frame.kind==='FLOW'?'FLOW':frame.cut]=ui.elements.get('possession').textContent;
+  }
+  if(frame.kind==='FLOW')break;
+ }
+ const recovery=ui.record().flow.events.find(e=>e.type==='LOOSE_RECOVERY');
+ assert.equal(recovery.actorId,'A9');
+ assert.deepEqual(labels,{result:'공 경합 중',ADVANCE:'공 경합 중',FLOW:'청해 공격'});
+ console.log('PASS loose ball stays unclaimed through ADVANCE until recovery in FLOW');
 }
