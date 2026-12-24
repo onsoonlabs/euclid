@@ -236,12 +236,13 @@ function stepOpp(state, C) {
 // 유저가 고른 카드의 '의도'대로 결과가 나오면 알린다. 골이 아니어도 된다 —
 // '측면 수비'를 걸어두고 측면에서 실제로 끊어내면 그게 지시 성공이다.
 const SUCCESS = [
-  { group: 'defend_zone', when: (s, e, R) => e.type === 'TACKLE' && e.team === 'A' && R.defendZone !== 'balance' && R.defendZone === s.seq.threat,
+  { group: 'defend_zone', when: (s, e, R) => e.type === 'TACKLE' && e.outcome === 'won' && e.team === 'A' && R.defendZone !== 'balance' && R.defendZone === s.seq.threat,
     text: (o) => `${o} 지시가 통했습니다 — 상대의 공격 방향을 읽고 끊어냈습니다.` },
   { group: 'defend_zone', when: (s, e, R) => e.type === 'INTERCEPT' && e.team === 'A' && R.defendZone !== 'balance' && R.defendZone === s.seq.threat,
     text: (o) => `${o} 지시가 통했습니다 — 예상한 길목에서 가로챘습니다.` },
-  { group: 'press', when: (s, e, R) => e.type === 'TACKLE' && e.team === 'A' && R.press === 'high',
-    text: () => `높은 압박이 통했습니다 — 높은 위치에서 볼을 뺏어냅니다.` },
+  { group: 'press', when: (s, e, R) => e.type === 'TACKLE' && e.outcome === 'won' && e.team === 'A' && R.press === 'high',
+    text: (o, s, e) => e.x * s.attackDirection.A > 0
+      ? '높은 압박이 통했습니다 — 높은 위치에서 볼을 뺏어냅니다.' : '높은 압박이 통했습니다 — 볼을 뺏어냅니다.' },
   { group: 'attack_zone', when: (s, e, R) => (e.type === 'SHOT' || e.type === 'GOAL') && e.team === 'A' && R.attackZone === 'wing' && s.seq.threat === 'wing',
     text: () => `측면 공격 지시가 통했습니다 — 측면을 열어 슛까지 갔습니다.` },
   { group: 'attack_zone', when: (s, e, R) => (e.type === 'SHOT' || e.type === 'GOAL') && e.team === 'A' && R.attackZone === 'central' && s.seq.threat === 'central',
@@ -269,7 +270,7 @@ function stepSuccess(state, C) {
       if (!hit) continue;
       const g = groupById(C, r.group), o = optById(g, state.stance.A[r.group]);
       st.sucAt = state.clockSeconds;
-      log(state, 'DIRECTIVE_SUCCESS', { group: g.name, option: o.name, text: r.text(o.name) });
+      log(state, 'DIRECTIVE_SUCCESS', { group: g.name, option: o.name, text: r.text(o.name, state, e) });
       return;
     }
   }

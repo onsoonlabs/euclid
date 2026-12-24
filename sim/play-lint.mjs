@@ -47,7 +47,7 @@ ok(!stat.oob, '공이 경계 밖에 머물지 않음(아웃 즉시 재개)');
 ok(stat.poss.has('A') && stat.poss.has('B'), '양 팀 모두 점유함');
 ok((stat.types.PASS || 0) + (stat.types.THROUGH || 0) > 50, `패스 발생 (${(stat.types.PASS || 0) + (stat.types.THROUGH || 0)}회)`);
 ok((stat.types.SHOT || 0) > 0, `슛 발생 (${stat.types.SHOT || 0}회)`);
-ok((stat.types.INTERCEPT || 0) + (stat.types.TACKLE || 0) + (stat.types.COLLECT || 0) > 0, `탈취/가로채기/수집 발생`);
+ok(s.eventLog.some(e => e.type === 'INTERCEPT' || e.type === 'COLLECT' || (e.type === 'TACKLE' && e.outcome === 'won')), `탈취/가로채기/수집 발생`);
 console.log('    이벤트:', JSON.stringify(stat.types), '  스코어:', JSON.stringify(s.score));
 
 section('2) 재현성 (같은 시드 → 로그 동일)');

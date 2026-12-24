@@ -120,7 +120,7 @@ function emitEvent(state, C, e) {
     case 'GOAL': st.onTarget[e.team]++; push(state, fill(pick(state, 'goal', E.goal), { T: T(e.team), SA: e.score.A, SB: e.score.B }), 'goal'); break;
     // 잡음 이벤트(태클 403·인터셉트 136/경기)는 '하이라이트 중'에만 말한다.
     // 전부 말하면 경기당 3444줄이 되어 유저가 읽을 수 없다 — 강박적 1초 드론의 정체.
-    case 'TACKLE': if (hot(state)) push(state, fill(pick(state, 'tackle', E.tackle), { T: T(e.team) }), 'play'); break;
+    case 'TACKLE': if (e.outcome === 'won' && hot(state)) push(state, fill(pick(state, 'tackle', E.tackle), { T: T(e.team) }), 'play'); break;
     case 'INTERCEPT': if (hot(state)) push(state, fill(pick(state, 'intercept', E.intercept), { T: T(e.team) }), 'play'); break;
     case 'BLOCK': push(state, fill(pick(state, 'block', E.block), { T: T(e.team) }), 'play'); break;
     case 'CROSS': if (hot(state)) push(state, fill(pick(state, 'cross', E.cross), { T: T(e.team) }), 'play'); break;

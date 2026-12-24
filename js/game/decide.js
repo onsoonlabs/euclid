@@ -11,7 +11,7 @@ import { threatMul } from './stance.js';
 import { carrierScore } from './carrier.js';
 import { offsideLineX } from './attack.js';
 import { resolveShot as gkResolveShot, isEngaging as gkIsEngaging } from './gk.js';
-import { duelCommitProb, markBeaten } from './duel.js';
+import { duelCommitProb, isBeaten, markBeaten } from './duel.js';
 
 const other = (t) => (t === 'A' ? 'B' : 'A');
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -29,10 +29,11 @@ function drawSeqTarget(rng) {
   return 9 + Math.floor(rng.float() * 4);                 // 9-12
 }
 
-function nearestOpp(state, team, pos, includeGK = true) {
+function nearestOpp(state, team, pos, includeGK = true, skip = null) {
   let best = null, bd = Infinity;
   for (const p of Object.values(state.players)) {
     if (p.teamId === team || p.sentOff || (!includeGK && p.role === 'GK')) continue;
+    if (skip && skip(state, p)) continue;
     const d = dist2(p.position, pos);
     if (d < bd) { bd = d; best = p; }
   }
@@ -97,7 +98,7 @@ function updatePossession(state, dt) {
     const carrier = state.players[b.carrierId];
     if (!carrier) { b.mode = 'LOOSE'; b.carrierId = null; return; }
     // 1대1 경합: 닿는 거리(duel.reach) 안의 최근접 상대가 달려들지 말지를 **정한다**(duel.js).
-    const opp = nearestOpp(state, carrier.teamId, carrier.position);
+    const opp = nearestOpp(state, carrier.teamId, carrier.position, true, isBeaten);
     const mf = carrier.teamId === 'A' ? (state.subBoost?.A?.mf || 0) : 0;
     // 읽고 대응: 수비팀의 '수비 방향' 스탠스가 상대의 실제 공격 방향과 맞으면 탈취 확률↑, 반대로 읽었으면↓
     const tm = state.stanceCfg ? threatMul(state, other(carrier.teamId), state.stanceCfg) : 1;
@@ -126,10 +127,12 @@ function updatePossession(state, dt) {
       // 태클이 성공하면 공은 **캐리어에게서 떨어져 나간다**. 예전에는 발밑에 랜덤 ±2.5m/s 로
       // 떨궈서 같은 선수가 그대로 다시 주웠다 — 경기당 태클 471회에 소유 전환은 227회뿐이었고,
       // 한 소유가 패스 0.42회로 80m 를 전진했다(= 혼자 몰고 가서 슛). 태클이 규칙으로서 작동하지 않은 것.
-      log(state, 'TACKLE', { by: opp.p.id, team: opp.p.teamId });
-      carrier.hasBall = false;   // 회수 금지(_noRetakeUntil)는 실제로 공을 잃은 갈래에서만 건다
       // 힘 우위가 성공률에 실린다(예전엔 시도 확률에만 실려 있었다).
-      if (state.rng.chance(clamp((ctl.tackleWinBall ?? 0.55) * duel, 0.05, 0.95))) {
+      const won = state.rng.chance(clamp((ctl.tackleWinBall ?? 0.55) * duel, 0.05, 0.95));
+      const outcome = won ? 'won' : state.rng.chance(ctl.tackleLooseProb ?? 0.4) ? 'loose' : 'beaten';
+      log(state, 'TACKLE', { by: opp.p.id, team: opp.p.teamId, outcome, x: b.position.x });
+      carrier.hasBall = false;   // 회수 금지(_noRetakeUntil)는 실제로 공을 잃은 갈래에서만 건다
+      if (won) {
         carrier._noRetakeUntil = state.clockSeconds + (ctl.tackleRetakeDelay ?? 0.8);   // 뺏긴 쪽은 곧바로 못 줍는다
         gainControl(state, opp.p, null);            // 깔끔하게 따냄 — 태클러가 소유
         b.lastTouchPlayerId = opp.p.id; b.lastTouchTeamId = opp.p.teamId;
@@ -138,7 +141,7 @@ function updatePossession(state, dt) {
       // 실패 — 태클러는 **제쳐진다**. 그 장면에서 잠깐 사라지는 것이 달려들기의 값이고,
       // 이 대가가 없으면 매 틱 달려드는 것이 언제나 이득이라 이건 다시 주사위가 된다.
       markBeaten(state, opp.p, cfg);
-      if (!state.rng.chance(ctl.tackleLooseProb ?? 0.4)) {
+      if (outcome === 'beaten') {
         carrier.hasBall = true;                     // 헛발질 — 캐리어가 그대로 몰고 나간다
         log(state, 'BEATEN', { by: carrier.id, team: carrier.teamId, past: opp.p.id });
         return;
