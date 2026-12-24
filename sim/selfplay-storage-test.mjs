@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { savePolicy, parseArgs, lockPolicy } from './selfplay-storage.mjs';
+import { arches, champion, flatten, unflatten, teamPolicy } from './selfplay-policy.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +92,12 @@ try {
   assert.equal(run().status, 1);
   unchanged(bad);
   const { gk, def, duel, ...legacy } = pol;
+  const base = { arch: pol.arch, weights: pol.weights, carrier: pol.carrier };
+  for (const team of [base, { ...base, gk, def, duel: { arch: duel.arch, weights: duel.weights } }]) {
+    const weights = champion(team);
+    assert.deepEqual(teamPolicy(arches(team), unflatten(flatten(weights), weights)), team);
+  }
+  console.log('PASS selfplay policy round trip with and without optional modules');
   fs.writeFileSync(path, JSON.stringify(legacy));
   const result = run();
   assert.equal(result.status, 0, result.stderr);

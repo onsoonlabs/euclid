@@ -32,7 +32,8 @@ import { readFileSync, appendFileSync, realpathSync, existsSync } from 'node:fs'
 import { Worker } from 'node:worker_threads';
 import { parseArgs, lockPolicy, loadPolicy, savePolicy } from './selfplay-storage.mjs';
 import { centeredRanks } from './selfplay-ranks.mjs';
-import { makeEvaluator, MODULES } from './selfplay-eval.mjs';
+import { arches, champion, flatten, unflatten } from './selfplay-policy.mjs';
+import { makeEvaluator } from './selfplay-eval.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const L = (p) => JSON.parse(readFileSync(ROOT + 'data/' + p, 'utf8'));
@@ -50,20 +51,7 @@ try {
 if (existsSync(LOG_PATH) && realpathSync(LOG_PATH) === POLICY_PATH + '.lock')
   throw Error('--log 경로는 정책 잠금 경로와 달라야 합니다');
 let pol = loadPolicy(POLICY_PATH);
-const ARCHES = {
-  off: pol.arch || null,
-  car: pol.carrier?.arch || null,
-  gk: pol.gk?.arch || null,        // GK 전용 정책(§9) — 돌진/자세 유지도 자기대국이 찾는다
-  def: pol.def?.arch || null,      // 수비 오프-볼(defball.js) — 박스를 지킬지도 자기대국이 찾는다
-  duel: pol.duel?.arch || null,    // 1대1 경합(duel.js) — 언제 달려들지도 자기대국이 찾는다
-};
-function champion(pol) { return {
-  off: pol.weights.slice(),
-  car: (pol.carrier?.weights || []).slice(),
-  gk: (pol.gk?.weights || []).slice(),
-  def: (pol.def?.weights || []).slice(),
-  duel: (pol.duel?.weights || []).slice(),
-}; }
+const ARCHES = arches(pol);
 let champ = champion(pol);
 let gen = pol.generation || 0;
 
@@ -100,14 +88,6 @@ function evaluate(cands) {
   });
 }
 
-// ── 정책 5종을 한 벡터로 펴고 되돌리는 어댑터 ────────────────
-const flatten = (w) => MODULES.flatMap((k) => w[k]);
-function unflatten(v) {
-  const out = {}; let i = 0;
-  for (const k of MODULES) { const n = champ[k].length; out[k] = v.slice(i, i + n); i += n; }
-  return out;
-}
-
 // ── 실행 ─────────────────────────────────────────────────────
 console.log(`자기대국 시작 — 세대 ${GENS} · 개체 ${POP} · 경기 ${MATCHES}/개체 · 하프 ${HALF}초 · σ ${SIGMA} · lr ${LR} · 워커 ${WORKERS}`);
 console.log(`정책: 오프볼 ${ARCHES.off.join('→')}(${champ.off.length}) + 캐리어 ${ARCHES.car.join('→')}(${champ.car.length})`
@@ -127,8 +107,8 @@ for (let g = 1; g <= GENS; g++) {
   for (let k = 0; k < DIRS; k++) {
     const e = theta.map(() => gauss(r));
     eps.push(e);
-    cands.push(unflatten(theta.map((x, i) => x + e[i] * SIGMA)));
-    cands.push(unflatten(theta.map((x, i) => x - e[i] * SIGMA)));
+    cands.push(unflatten(theta.map((x, i) => x + e[i] * SIGMA), champ));
+    cands.push(unflatten(theta.map((x, i) => x - e[i] * SIGMA), champ));
   }
 
   const res = await evaluate(cands);
@@ -144,7 +124,7 @@ for (let g = 1; g <= GENS; g++) {
   const scale = (LR * SIGMA) / (2 * DIRS);
   if (!Number.isFinite(scale)) throw Error('off 가중치 갱신 배율이 유한수가 아닙니다');
   const adopted = u.some(x => x !== 0);
-  const next = adopted ? unflatten(theta.map((x, i) => x + scale * step[i])) : null;
+  const next = adopted ? unflatten(theta.map((x, i) => x + scale * step[i]), champ) : null;
   gen++;
   pol = savePolicy(POLICY_PATH, pol, gen, next);
   champ = champion(pol);
