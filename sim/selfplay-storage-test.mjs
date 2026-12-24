@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { savePolicy, parseArgs } from './selfplay-storage.mjs';
+import { savePolicy, parseArgs, lockPolicy } from './selfplay-storage.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +18,45 @@ function unchanged(bytes) {
 try {
   const original = fs.readFileSync(new URL('../data/policy.json', import.meta.url), 'utf8');
   fs.writeFileSync(path, original);
+  const lock = fs.realpathSync(path) + '.lock';
+  const owner = JSON.stringify({ pid: process.pid, token: 'other' });
+  fs.writeFileSync(lock, owner);
+  const blocked = run();
+  assert.equal(blocked.status, 1);
+  assert.ok(blocked.stderr.includes(lock) && blocked.stderr.includes(String(process.pid)), blocked.stderr);
+  assert.equal(fs.readFileSync(lock, 'utf8'), owner);
+  fs.unlinkSync(lock);
+  unchanged(original);
+  console.log('PASS locked selfplay leaves policy and log untouched');
+  const alias = join(dir, 'alias'), other = join(dir, 'other');
+  fs.symlinkSync(path, alias);
+  fs.copyFileSync(path, other);
+  const release = lockPolicy(path);
+  assert.throws(() => lockPolicy(path), /PID/);
+  assert.throws(() => lockPolicy(alias), /PID/);
+  lockPolicy(other)();
+  fs.writeFileSync(lock, owner);
+  release();
+  assert.equal(fs.readFileSync(lock, 'utf8'), owner);
+  fs.unlinkSync(alias);
+  fs.unlinkSync(other);
+  fs.writeFileSync(lock, '{');
+  assert.throws(() => lockPolicy(path), /잠금/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), '{');
+  const dead = JSON.stringify({ pid: blocked.pid, token: 'dead' });
+  fs.writeFileSync(lock, dead);
+  const move = fs.renameSync;
+  try {
+    fs.renameSync = (from, to) => { fs.writeFileSync(from, owner); move(from, to); };
+    assert.throws(() => lockPolicy(path), /잠금/);
+  } finally { fs.renameSync = move; }
+  assert.equal(fs.readFileSync(lock, 'utf8'), owner);
+  fs.writeFileSync(lock, dead);
+  lockPolicy(path)();
+  unchanged(original);
+  console.log('PASS selfplay policy locks and stale owner recovery');
   for (const args of [['--lr','oops'], ['--gens','0'], ['--matches','1.5'], ['--workers','0'], ['--pop','3'],
-    ['--pop','0'], ['--half','Infinity'], ['--sigma','-1'], ['--lr','0'], ['--unknown'], ['--log',path], ['--half'], ['--log','--lr','1']]) {
+    ['--pop','0'], ['--half','Infinity'], ['--sigma','-1'], ['--lr','0'], ['--unknown'], ['--log',path], ['--log',lock], ['--half'], ['--log','--lr','1']]) {
     const result = run(...args);
     assert.equal(result.status, 1, args.join(' '));
     assert.ok(result.stderr.includes(args[0]), result.stderr);
