@@ -19,12 +19,13 @@ function sharedStorage(events=true){return {data:new Map(),listeners:events?new 
 async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
  const elements=new Map(),frames=[],{data:storage,listeners}=shared;
  if(snapshot!==null)storage.set(key,snapshot);
- let nextFrame,now=0,download,writes=0,reasonCalls=0,match;
+ let nextFrame,now=0,download,writes=0,attempts=0,reasonCalls=0,match;
  const raw=()=>storage.get(key);
  const window={addEventListener(type,fn){if(type==='storage'){this.storage=fn;listeners?.add(this);}}};
  const store={
   getItem(k){if(fail.get)throw new DOMException('blocked','SecurityError');return storage.get(k)??null;},
   setItem(k,v){
+   attempts++;
    if(fail.set)throw new DOMException('full','QuotaExceededError');
    const old=storage.get(k);storage.set(k,v);writes++;
    if(old!==v&&listeners)for(const peer of listeners)if(peer!==window)peer.storage({key:k,newValue:v});
@@ -62,6 +63,7 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   if(!prevented&&key==='Enter'&&target!==document)target.click();
  }
  return {elements,frames,raw,press,document,get reasonCalls(){return reasonCalls;},get match(){return match;},get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
+  get attempts(){return attempts;},
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
 }
 
@@ -159,6 +161,70 @@ for(const phase of ['FLOW','COMMAND']){
  console.log('PASS main.js card commit serializes once; hide and timed phases still save');
 }
 
+{
+ const game=new DirectorMatch(rules);
+ while(game.phase!=='REVIEW')game.advancePhase();
+ const snapshot=game.snapshot();
+ for(const [first,second] of [['replay','replay'],['replay','retry'],['retry','replay']]){
+  const ui=await screen(snapshot);ui.step();
+  ui.elements.get(first).click();
+  const saved=ui.raw();
+  assert.deepEqual(ui.record().replayInputs,first==='replay'?game.inputLog:null);
+  ui.elements.get(second).click();
+  assert(ui.raw()===saved,`${first} then ${second} must preserve the first save`);
+ }
+ console.log('PASS main.js consecutive review actions preserve the first save');
+}
+
+{
+ const game=new DirectorMatch(rules);game.advancePhase();game.advancePhase();
+ for(const persistent of [false,true]){
+  const fail={set:true},ui=await screen(game.snapshot(),fail);ui.step();
+  ui.elements.get('hold').click();
+  assert.equal(ui.attempts,1);assert.equal(ui.record().phase,'COMMAND');
+  fail.set=persistent;
+  ui.step();
+  assert.equal(ui.record().phase,persistent?'COMMAND':'PRESENT');
+  assert.equal(ui.writes,persistent?0:1);assert.equal(ui.attempts,2);
+  assert.equal(ui.elements.get('notice').textContent.includes('공간이 부족합니다'),persistent);
+  for(let i=0;i<40;i++)ui.step(100);
+  assert.equal(ui.attempts,2);
+ }
+ console.log('PASS main.js failed paused commit retries once on phase entry');
+}
+
+{
+ const game=new DirectorMatch(rules);game.advancePhase();
+ const flow=game.snapshot();game.decide(command());
+ const present=game.snapshot(),restored='저장된 경기입니다. 재개하면 이어집니다.';
+ const outcome='고정 시드의 판정 장면입니다. 재개 또는 결과 스킵으로 계속하세요.';
+ const slice='첫 세 국면이 끝났습니다. 재개하면 한 경기를 계속합니다.';
+ for(const [name,raw,search,message] of [
+  ['FLOW',flow,'',restored],['PRESENT',present,'',restored],
+  ['outcome',null,'?outcome=GOAL',outcome],['fixture',null,'?fixture=attack',FIXTURES.attack.title],
+  ['slice',null,'',slice]
+ ]){
+  const ui=await screen(raw,{},sharedStorage(),search),el=id=>ui.elements.get(id);
+  if(name==='slice'){
+   el('slice').click();el('begin').click();
+   for(let i=0;i<400;i++){ui.step(100);if(el('phase').textContent==='일시정지')break;}
+  }else ui.step();
+  assert.equal(el('phase').textContent,'일시정지');
+  assert.equal(el('notice').textContent,message,name+' first frame');
+  for(let i=0;i<5;i++)ui.step(100);
+  assert.equal(el('notice').textContent,message,name+' paused');
+  el('pause').click();ui.step();
+  assert(!el('notice').textContent.includes(message),name+' resumed');
+ }
+ for(const [raw,action] of [[present,'skip'],[flow,'hold'],[flow,'new']]){
+  const ui=await screen(raw);ui.step();ui.elements.get(action).click();ui.step();
+  const notice=ui.elements.get('notice').textContent;
+  assert(!notice.includes(restored),action);
+  if(action==='hold')assert.match(notice,/기본 유지.*결과를 확인하세요/);
+ }
+ console.log('PASS main.js paused notices last until resume, skip, card or new match');
+}
+
 const conflict='다른 탭에서 이 경기를 진행했습니다. 새로고침하면 최신 기록을 이어서 합니다.';
 for(const trigger of ['hide','timer','pause','storage']){
  const shared=sharedStorage(trigger==='storage'),a=await screen(null,{},shared);
@@ -216,6 +282,18 @@ for(const trigger of ['hide','timer','pause','storage']){
  assert(shared.data.has(key+'-attack'));assert.equal(outcome.writes,0);
  a.elements.get('speed').click();assert.equal(a.record().speed,4);
  console.log('PASS main.js deleted save is writable, fixture key stays separate and outcome never saves');
+}
+
+{
+ const game=fixtureGame(rules,'switch',4);game.decide(command('switch_play'));
+ const beat=game.resolution.beats.at(-1);
+ assert(beat.eventTypes.includes('PASS_LOOSE'));
+ beat.actorIds=beat.actorIds.slice(0,2);delete game.resolution.contests;
+ const raw=game.snapshot(),ui=await screen(raw);ui.step();
+ assert.match(ui.elements.get('notice').textContent,/손상.*내보내/);
+ const button=ui.elements.get('export-prior');assert.equal(button.hidden,false);
+ button.click();assert.equal(await ui.download(),raw);
+ console.log('PASS main.js damaged loose pass offers the original record for export');
 }
 
 const damaged=JSON.parse(new DirectorMatch(rules).snapshot());delete damaged.state.ball;

@@ -310,5 +310,37 @@ check('loose passes show the recorded defender and flight even in saved two-acto
   const before=hash(old);assert.deepEqual(presentationCuts(old),cuts);assert.equal(hash(old),before);
  }
 });
+check('only active two-actor loose passes require a linked pass and recorded defender',()=>{
+ const g=ready(1);
+ while(g.phase!=='HALFTIME')g.advancePhase();
+ const half=JSON.parse(g.snapshot());
+ while(g.records.length<24&&g.phase!=='REVIEW')g.advancePhase();
+ const beat=g.resolution.beats.at(-1);
+ assert(beat.eventTypes.includes('PASS_LOOSE'));
+ Object.assign(beat,{kind:'AERIAL_PASS',actorIds:beat.actorIds.slice(0,2)});
+ const present=JSON.parse(g.snapshot());g.skip();
+ const advance=JSON.parse(g.snapshot());
+ while(g.phase!=='REVIEW')g.advancePhase();
+ const review=JSON.parse(g.snapshot());
+ for(const x of [present,advance]){
+  const restored=DirectorMatch.restore(JSON.stringify(x),rules);
+  assert.equal(restored.phase,x.phase);restored.projection();
+ }
+ for(const change of [
+  r=>delete r.contests,r=>r.contests.pop(),
+  r=>r.events=r.events.filter(e=>e.type!=='PASS'||!beat.eventIds.includes(e.id)),
+  r=>r.contests.at(-1).defenderId='missing'
+ ]){
+  const broken=copy(present.resolution);change(broken);
+  for(const x of [present,advance]){
+   const raw=JSON.stringify({...x,resolution:broken});
+   assert.throws(()=>DirectorMatch.restore(raw,rules),/저장된 경기 기록이 손상.*내보내.*새 경기/,`${x.phase} ${change}`);
+  }
+  for(const x of [half,review]){
+   x.records[x.records.length-1]=broken;
+   assert.equal(DirectorMatch.restore(JSON.stringify(x),rules).phase,x.phase);
+  }
+ }
+});
 console.log(`${checks} contract groups passed.`);
 await import('./director-ui.mjs');
