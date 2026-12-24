@@ -3,16 +3,24 @@ import { CARDS } from './cards.js';
 export const isShotResult=kind=>['GOAL','SAVE','MISS'].includes(kind);
 export const isPassCut=kind=>['PASS','CROSS','AERIAL_PASS','INTERCEPT'].includes(kind);
 const name=p=>p?`${p.team==='A'?'청해':'홍림'} ${p.number}번`:'';
-// A presentation montage reads an already committed record; it never resolves an action.
-export function presentationCuts(r) {
+export function presentationAction(r) {
   const last=r.beats.filter(b=>b.kind!=='TACTIC').at(-1)??r.beats[0];
+  if(!Array.isArray(last.eventIds))return null;
   const linked=r.events.filter(e=>last.eventIds.includes(e.id)),loose=linked.some(e=>e.type==='PASS_LOOSE');
   let action=last;
   if(loose&&last.actorIds.length===2) {
     // Older saves labelled every loose pass AERIAL_PASS and omitted the defender.
-    const pass=linked.find(e=>e.type==='PASS'),contest=r.contests.findLast(c=>c.actorId===pass.actorId&&c.kind===pass.mode);
+    const pass=linked.find(e=>e.type==='PASS');
+    if(!pass||!Array.isArray(r.contests))return null;
+    const contest=r.contests.findLast(c=>c?.actorId===pass.actorId&&c?.kind===pass.mode);
+    if(!contest||!last.from.players.some(p=>p.id===contest.defenderId))return null;
     action={...last,kind:pass.mode,flight:pass.mode!=='PASS',actorIds:[...last.actorIds,contest.defenderId]};
   }
+  return {last,action,loose};
+}
+// A presentation montage reads an already committed record; it never resolves an action.
+export function presentationCuts(r) {
+  const {last,action,loose}=presentationAction(r);
   const first=r.beats[0]===last?action:r.beats[0];
   const changes=r.appliedChanges.filter(c=>c.team==='A'&&distance(c.from,c.to)>.01);
   const moving=changes.map(c=>c.playerId),players=first.from.players;

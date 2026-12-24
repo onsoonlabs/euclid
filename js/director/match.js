@@ -2,7 +2,7 @@ import { copy, createState, startRestart, hash, direction } from './state.js';
 import { CARDS, command, legal } from './cards.js';
 import { prepareEncounter } from './scenario.js';
 import { resolveEncounter } from './resolve.js';
-import { projectFrame } from './presentation.js';
+import { presentationAction, projectFrame } from './presentation.js';
 export { presentationCuts } from './presentation.js';
 const damagedRecord='저장된 경기 기록이 손상됐습니다. 이전 기록을 내보내거나 새 경기를 시작하세요.';
 const point=p=>Number.isFinite(p?.x)&&Number.isFinite(p.z);
@@ -36,7 +36,8 @@ function validRecord(r) {
 function validResolution(r) {
   return validRecord(r)&&validEvents(r.events)&&team(r.nextState?.possessionTeam)
     &&r.appliedChanges.every(c=>point(c.from)&&point(c.to))
-    &&r.beats.every(b=>Array.isArray(b?.actorIds)&&validFrame(b.from)&&validFrame(b.to));
+    &&r.beats.every(b=>Array.isArray(b?.actorIds)&&validFrame(b.from)&&validFrame(b.to))
+    &&presentationAction(r)!==null;
 }
 function validSnapshot(x) {
   const active=['FLOW','COMMAND','PRESENT','ADVANCE'].includes(x.phase);

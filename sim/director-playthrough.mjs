@@ -35,12 +35,33 @@ export function run(seed,strategy,speed=1,skip=false,restore=false){
  for(const r of g.records){assert(r.contests.length<=3);assert(r.beats.length<=4);for(const beat of r.beats)for(const id of beat.eventIds)assert(g.state.eventLog.some(e=>e.id===id));}
  return {game:g,duration};
 }
+function checkReplay(original){
+ const {seed,profile}=original.state;
+ let replay=new DirectorMatch(rules,seed,profile);
+ replay.replayInputs=original.inputLog;
+ for(let guard=0;guard<200&&replay.phase!=='REVIEW';guard++){
+  if(seed===1&&(replay.phase==='HALFTIME'||replay.phase==='PRESENT'&&replay.records.length===1)){
+   replay=DirectorMatch.restore(replay.snapshot(),rules);replay.paused=false;
+  }
+  if(replay.phase==='COMMAND')replay.replayStep();
+  else replay.advancePhase();
+ }
+ assert.equal(replay.phase,'REVIEW');
+ assert.deepEqual(replay.inputLog,original.inputLog);
+ const commits=g=>g.commandEvents.filter(e=>e.type==='COMMAND_COMMITTED').length;
+ assert.equal(commits(replay),commits(original));
+ assert.deepEqual(replay.state.eventLog,original.state.eventLog);
+ assert.equal(replay.resultHash(),original.resultHash());
+}
 const report={matches:0,replayed:0,durations:[],goals:{A:0,B:0},shots:{A:0,B:0},events:{}};
 for(let seed=1;seed<=100;seed++)for(let strategy=0;strategy<4;strategy++){
  const {game,duration}=run(seed,strategy);assert(duration>0&&duration<=360+1e-6);report.matches++;report.durations.push(Math.round(duration));
  for(const t of ['A','B']){report.goals[t]+=game.state.score[t];report.shots[t]+=stats(game.state.eventLog,t).shots;}
  for(const e of game.state.eventLog)report.events[e.type]=(report.events[e.type]??0)+1;
- if(seed<=20){for(const [speed,skip,restore] of [[1,false,false],[2,false,false],[4,true,false],[4,false,true]]){const other=run(seed,strategy,speed,skip,restore).game;assert.equal(other.resultHash(),game.resultHash());report.replayed++;}}
+ if(seed<=20){
+  checkReplay(game);
+  for(const [speed,skip,restore] of [[1,false,false],[2,false,false],[4,true,false],[4,false,true]]){const other=run(seed,strategy,speed,skip,restore).game;assert.equal(other.resultHash(),game.resultHash());report.replayed++;}
+ }
 }
 report.durations={min:Math.min(...report.durations),max:Math.max(...report.durations)};
 console.log(JSON.stringify(report,null,2));

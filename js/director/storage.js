@@ -16,14 +16,18 @@ export function createMatchStorage(access,key,onConflict) {
     // Restoring pauses the game, so the local snapshot can differ from the stored text.
     restored(snapshot){lastSnapshot=snapshot;},
     write(raw,claim=false){
-      if(!readable)return; // Never overwrite a record we couldn't read.
+      if(!readable)return false; // Never overwrite a record we couldn't read.
       try {
         const store=access(),current=store.getItem(key);
         if(claim){conflicted=false;lastRaw=current;lastSnapshot=null;}
-        else {check(current);if(conflicted||current!==null&&raw===lastSnapshot)return;}
-        store.setItem(key,raw);lastRaw=lastSnapshot=raw;notice='';
+        else {
+          check(current);
+          if(conflicted)return false;
+          if(current!==null&&raw===lastSnapshot)return true;
+        }
+        store.setItem(key,raw);lastRaw=lastSnapshot=raw;notice='';return true;
       }
-      catch(error){notice=error.name==='QuotaExceededError'?'이 브라우저에 기록을 저장할 공간이 부족합니다.':unavailable;}
+      catch(error){notice=error.name==='QuotaExceededError'?'이 브라우저에 기록을 저장할 공간이 부족합니다.':unavailable;return false;}
     }
   };
 }
