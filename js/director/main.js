@@ -12,15 +12,17 @@ try {
  const response=await fetch('data/director/rules.json');if(!response.ok)throw new Error('경기 규칙을 불러오지 못했습니다.');const rules=await response.json();
  let game=new DirectorMatch(rules,42),side='left',cardKey='',lastPhase='',lastTime=performance.now(),lastSave=0,notice='',assetNotice='',sliceMode=false,incompatibleRecord=null;
  const outcome=new URLSearchParams(location.search).get('outcome');
- const storage=createMatchStorage(()=>localStorage,storageKey),stored=storage.read();
+ const storage=createMatchStorage(()=>localStorage,storageKey,()=>{game.paused=true;}),stored=storage.read();
+ if(!outcome)window.addEventListener('storage',event=>{if(event.key===storageKey)storage.check(event.newValue);});
  if(outcome){game=outcomeGame(rules,outcome);notice='고정 시드의 판정 장면입니다. 재개 또는 결과 스킵으로 계속하세요.';}else if(fixture&&FIXTURES[fixture]){game=fixtureGame(rules,fixture);notice=FIXTURES[fixture].title;}else if(stored!==null){try{game=DirectorMatch.restore(stored,rules);notice='저장된 경기입니다. 재개하면 이어집니다.';}catch(error){notice=error.message;incompatibleRecord=stored;game.paused=true;}}
  function syncSelection(){const s=game.commandSnapshot();side=game.pending.id!=='hold'?game.pending.side:s.ball.z*direction(s,'A')>0?'right':'left';$('profile').value=game.state.profile;}
  syncSelection();
+ if(!outcome&&!FIXTURES[fixture]&&stored!==null&&incompatibleRecord===null)storage.restored(game.snapshot());
  const scene=new ScenePlayer($('scene'),$('radar'),()=>{assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';});await scene.load();
  $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(outcome){$('inspection').hidden=false;for(const [id,name] of Object.entries({PASS:'패스 연결',INTERCEPT:'패스 차단',CARRY:'돌파 성공',TACKLE:'돌파 실패',GOAL:'골',SAVE:'선방',MISS:'빗나감'})){const o=document.createElement('option');o.value=id;o.textContent=name;$('outcome-select').append(o);}$('outcome-select').value=outcome;$('outcome-select').onchange=()=>{game=outcomeGame(rules,$('outcome-select').value);syncSelection();lastPhase='';};}
- function save(){if(outcome||incompatibleRecord!==null)return;storage.write(game.snapshot());}
- function restart(seed,profile=$('profile').value,replayInputs=null){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncSelection();cardKey='';lastPhase='';notice='';sliceMode=false;incompatibleRecord=null;save();}
+ function save(claim=false){if(outcome||incompatibleRecord!==null||storage.conflicted&&!claim)return;storage.write(game.snapshot(),claim);}
+ function restart(seed,profile=$('profile').value,replayInputs=null){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncSelection();cardKey='';lastPhase='';notice='';sliceMode=false;incompatibleRecord=null;save(true);}
  function queue(id,selectedSide=side){if(game.replayInputs)return;const error=game.queue(command(id,selectedSide),crypto.randomUUID());if(!error&&game.phase==='HALFTIME')game.advancePhase();if(!error&&game.phase==='FLOW')game.advancePhase();if(!error&&game.phase==='COMMAND')game.commit();notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
  // Keep both sets mounted: no-store must not turn possession changes into image downloads.
  $('cards').replaceChildren(...rules.enabledCards.map(id=>{const c=CARDS[id],button=document.createElement('button'),i=rules.enabledCards.filter(key=>CARDS[key].kind===c.kind).indexOf(id);button.className='card';button.dataset.card=id;button.setAttribute('aria-label',c.name);button.innerHTML=`${c.art?`<img class="art" src="${scene.manifest.assets[c.art].path}" alt="">`:'<div class="symbol">↗</div>'}<span class="key">${i+1}</span><span class="copy"><strong>${c.name}</strong><small>${c.detail}</small></span>`;const image=button.querySelector('img');if(image)image.onerror=()=>{const symbol=document.createElement('div');symbol.className='symbol';symbol.textContent='↗';image.replaceWith(symbol);assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';};button.onclick=()=>queue(id);return button;}));
@@ -28,9 +30,9 @@ try {
  $('speed').onclick=()=>{game.speed=game.speed===4?1:game.speed*2;save();};
  $('skip').onclick=()=>{game.skip();save();};
  $('new').onclick=()=>restart((Date.now()>>>0)||1);
- $('begin').onclick=()=>{incompatibleRecord=null;game.state.profile=$('profile').value;game.paused=false;game.advancePhase();save();};
+ $('begin').onclick=()=>{incompatibleRecord=null;game.state.profile=$('profile').value;game.paused=false;game.advancePhase();save(true);};
  $('profile').onchange=()=>{if(game.phase==='READY'){game.state.profile=$('profile').value;save();}};
- $('slice').onclick=()=>{restart(42);sliceMode=true;save();};
+ $('slice').onclick=()=>{restart(42);sliceMode=true;};
  $('hold').onclick=()=>queue('hold');
  $('continue').onclick=()=>{if(game.phase==='HALFTIME'){game.advancePhase();game.paused=false;save();}};
  function setSide(value){if(game.replayInputs)return;if(game.pending.id!=='hold'&&['FLOW','COMMAND','HALFTIME'].includes(game.phase)){const error=queue(game.pending.id,value);side=error?game.pending.side:value;}else side=value;}
@@ -91,7 +93,7 @@ try {
        for(const id of ['replay','retry','export'])$(id).hidden=game.phase==='HALFTIME';
      }
    }
-   $('notice').textContent=[notice,assetNotice,storage.notice].filter(Boolean).join(' ');
+   $('notice').textContent=storage.conflicted?'다른 탭에서 이 경기를 진행했습니다. 새로고침하면 최신 기록을 이어서 합니다.':[notice,assetNotice,storage.notice].filter(Boolean).join(' ');
  }
  function loop(now) {
    const elapsed=Math.min(.1,(now-lastTime)/1000);lastTime=now;game.tick(elapsed);
