@@ -1,4 +1,4 @@
-import { copy, createState, startRestart, visual, hash, distance } from './state.js';
+import { copy, createState, startRestart, visual, hash, distance, direction } from './state.js';
 import { CARDS, command, legal } from './cards.js';
 import { prepareEncounter } from './scenario.js';
 import { resolveEncounter } from './resolve.js';
@@ -76,6 +76,7 @@ function validSnapshot(x) {
 export class DirectorMatch {
   constructor(rules,seed=42,profile='wing') {
     this.rules=copy(rules); this.state=createState(seed,rules,profile);this.phase='READY';this.remaining=rules.durations.READY;
+    this.view={side:'left',slice:false};
     this.pending=command();this.records=[];this.inputLog=[];this.replayInputs=null;this.commandEvents=[];this.flow=null;this.halftimeFlow=null;this.resolution=null;this.paused=false;this.speed=1;this.seenCommands=[];this.resolvedIds=[];
   }
   setPhase(phase) {this.phase=phase;this.remaining=this.rules.durations[phase]??0;}
@@ -91,7 +92,12 @@ export class DirectorMatch {
     this.commandEvents.push({type:cmd.id==='hold'?'COMMAND_CANCELED':this.pending.id==='hold'?'COMMAND_QUEUED':'COMMAND_REPLACED',encounterId:s.encounterIndex+1,cardId:cmd.id});
     this.pending=copy(cmd); return null;
   }
-  beginFlow() {this.flow=this.halftimeFlow??prepareEncounter(this.state,this.rules);this.halftimeFlow=null;this.state=copy(this.flow.initialState);this.resolution=null;this.setPhase('FLOW');}
+  defaultSide(center='left') {
+    if(this.pending.id!=='hold')return this.pending.side;
+    const s=this.commandSnapshot();
+    return s.ball.z===0?center:s.ball.z*direction(s,'A')>0?'right':'left';
+  }
+  beginFlow() {this.flow=this.halftimeFlow??prepareEncounter(this.state,this.rules);this.halftimeFlow=null;this.state=copy(this.flow.initialState);this.resolution=null;this.setPhase('FLOW');this.view.side=this.defaultSide(this.view.side);}
   commit() {
     if(this.phase!=='COMMAND') return false;
     const id=this.state.encounterIndex+1;if(this.resolvedIds.includes(id)) return false;
@@ -142,6 +148,7 @@ export class DirectorMatch {
     if(!validSnapshot(x))throw new Error(damagedRecord);
     const g=new DirectorMatch(rules);
     for(const key of Object.keys(g))if(key!=='rules'&&Object.hasOwn(x,key))g[key]=x[key];
+    g.view={side:['left','right'].includes(x.view?.side)?x.view.side:g.defaultSide(),slice:x.view?.slice===true};
     g.paused=true;return g;
   }
   resultHash() {return hash(this.state);}

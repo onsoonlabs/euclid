@@ -153,3 +153,38 @@ for(const phase of ['FLOW','COMMAND','HALFTIME']){
  assert.match(ui.frames[0].text,new RegExp(CARDS[card].name));
  console.log(`PASS main.js ${phase} click → directive → movement → opponent → ours → ball → result → running`);
 }
+
+for(const phase of ['FLOW','COMMAND']){
+ const game=new DirectorMatch(rules,42);
+ while(game.phase!==phase)game.advancePhase();
+ const ui=await screen(game.snapshot());ui.step();
+ assert.equal(ui.elements.get('left')['aria-pressed'],true);
+ ui.elements.get('right').click();
+ const restored=await screen(ui.raw());restored.step();
+ assert.equal(restored.elements.get('right')['aria-pressed'],true,phase+' must restore the selected side');
+ restored.elements.get('pause').click();restored.elements.get('hold').click();restored.step();
+ restored.elements.get('skip').click();for(let i=0;i<3;i++)restored.step(100);
+ assert.equal(restored.elements.get('game').dataset.phase,'FLOW');
+ assert.equal(restored.elements.get('left')['aria-pressed'],true);
+ console.log(`PASS main.js ${phase} restores side until the next FLOW`);
+}
+{
+ const ui=await screen();ui.elements.get('slice').click();ui.elements.get('begin').click();ui.step();
+ const restored=await screen(ui.raw());restored.step();restored.elements.get('pause').click();
+ for(let i=0;i<380;i++)restored.step(100);
+ assert.equal(restored.record().state.encounterIndex,3);
+ assert.equal(restored.elements.get('phase').textContent,'일시정지');
+ const resumed=await screen(restored.raw());resumed.elements.get('pause').click();resumed.step();
+ assert.equal(resumed.elements.get('phase').textContent,'상황 관찰');
+ console.log('PASS main.js restored slice pauses once after three encounters');
+}
+{
+ const game=fixtureGame(rules,'defence'),record=JSON.parse(game.snapshot());
+ delete record.view;
+ for(const snapshot of [record,{...record,view:{side:'unknown',slice:'false'}}]){
+  const ui=await screen(JSON.stringify(snapshot));ui.step();
+  assert.equal(ui.elements.get('right')['aria-pressed'],true);
+  ui.elements.get('speed').click();assert.deepEqual(ui.record().view,{side:'right',slice:false});
+ }
+ console.log('PASS main.js missing or invalid view uses ball side and normal play');
+}
