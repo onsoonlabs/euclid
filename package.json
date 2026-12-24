@@ -23,7 +23,7 @@
     "sim:diagnose": "node sim/diagnose.mjs",
     "sim:capture": "node sim/viewer-capture-test.mjs",
     "sim:engine": "node sim/penalty-events-test.mjs && node sim/ball-boundary-test.mjs && node sim/offside-reception-test.mjs",
-    "test:director": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:capture && npm run sim:engine && node sim/director-playthrough.mjs",
-    "test:director:quick": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && npm run sim:capture && npm run sim:engine"
+    "test:director": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && node sim/director-lab-test.mjs && npm run sim:capture && npm run sim:engine && node sim/director-playthrough.mjs",
+    "test:director:quick": "npm run sim:selfplay-test && node sim/director-contracts.mjs && node sim/director-tactics.mjs && node sim/director-assets.mjs && node sim/director-lab-test.mjs && npm run sim:capture && npm run sim:engine"
   }
 }
