@@ -19,7 +19,7 @@ function sharedStorage(events=true){return {data:new Map(),listeners:events?new 
 async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
  const elements=new Map(),frames=[],{data:storage,listeners}=shared;
  if(snapshot!==null)storage.set(key,snapshot);
- let nextFrame,now=0,download,writes=0;
+ let nextFrame,now=0,download,writes=0,reasonCalls=0,match;
  const raw=()=>storage.get(key);
  const window={addEventListener(type,fn){if(type==='storage'){this.storage=fn;listeners?.add(this);}}};
  const store={
@@ -49,7 +49,7 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   draw(frame,reduced){frames.push({kind:frame.kind,cut:frame.cut,text:frame.text});return interpolate(frame,reduced);}
  }
  await runInNewContext(`(async()=>{${source}\n})()`,{
-  DirectorMatch,createMatchStorage,CARDS,command,cardButtonReason,stats,distance,direction,ScenePlayer,fixtureGame,FIXTURES,outcomeGame,
+  DirectorMatch,createMatchStorage,CARDS,command,cardButtonReason(snapshot,cmd,game){reasonCalls++;match=game;return cardButtonReason(snapshot,cmd,game);},stats,distance,direction,ScenePlayer,fixtureGame,FIXTURES,outcomeGame,
   window,document,location:{search},URLSearchParams,crypto:webcrypto,structuredClone,console,
   fetch:async()=>({ok:true,json:async()=>rules}),get localStorage(){if(fail.access)throw new DOMException('blocked','SecurityError');return store;},
   Blob,URL:{createObjectURL(blob){download=blob;return 'blob:test';},revokeObjectURL(){}},
@@ -61,8 +61,34 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   document.keydown({key,code:key===' '?'Space':key,target,preventDefault(){prevented=true;},...options});
   if(!prevented&&key==='Enter'&&target!==document)target.click();
  }
- return {elements,frames,raw,press,document,get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
+ return {elements,frames,raw,press,document,get reasonCalls(){return reasonCalls;},get match(){return match;},get writes(){return writes;},storageEvent(newValue){window.storage({key,newValue});},hide(){document.hidden=true;document.visibilitychange();},
   record:()=>JSON.parse(raw()),download:()=>download.text(),step(ms=10){now+=ms;const fn=nextFrame;nextFrame=null;assert(fn,'animation loop must schedule its next frame');fn(now);}};
+}
+
+{
+ const game=new DirectorMatch(rules,42);game.advancePhase();game.advancePhase();
+ const ui=await screen(game.snapshot()),el=id=>ui.elements.get(id);
+ function checkFrame(){
+  ui.step();
+  for(const button of el('cards').children){
+   const id=button.dataset.card,reason=button.hidden?null:cardButtonReason(ui.match.commandSnapshot(),command(id,ui.match.view.side),ui.match);
+   assert.equal(button.disabled,button.hidden||!!reason);assert.equal(button.title,reason??CARDS[id].cost);
+  }
+ }
+ el('pause').click();
+ for(let i=0;i<60;i++)checkFrame();
+ assert.equal(ui.reasonCalls,3,'60 attack COMMAND frames');
+ el('pause').click();for(let i=0;i<60;i++)checkFrame();assert.equal(ui.reasonCalls,3);
+ el('right').click();checkFrame();assert.equal(ui.reasonCalls,6);
+ el('pause').click();el('hold').click();ui.step();el('skip').click();ui.step();
+ assert.equal(ui.reasonCalls,6);
+ for(const button of el('cards').children){assert(button.disabled);assert.equal(button.title,CARDS[button.dataset.card].cost);}
+ for(let i=0;i<3;i++)ui.step(100);
+ checkFrame();assert.equal(ui.match.phase,'FLOW');assert.equal(ui.reasonCalls,9);
+ const {flow}=ui.match;
+ flow.opponentIntent=structuredClone(flow.opponentIntent);checkFrame();assert.equal(ui.reasonCalls,12);
+ flow.snapshot=structuredClone(flow.snapshot);checkFrame();assert.equal(ui.reasonCalls,15);
+ console.log('PASS main.js visible card reasons match fresh checks and refresh on side and encounter changes');
 }
 
 {
@@ -235,11 +261,12 @@ for(const phase of ['FLOW','COMMAND']){
  ui.press('ArrowRight');ui.press('Enter');ui.press('Escape');ui.step();
  assert.equal(el('left')['aria-pressed'],true);assert.equal(ui.record().records.length,0);
  el('pause').click();for(let i=0;i<28;i++)ui.step(100);
+ assert.equal(ui.reasonCalls,0);
  assert.deepEqual(ui.record().inputLog,game.replayInputs);assert.equal(el('right')['aria-pressed'],true);
  console.log('PASS main.js replay locks side controls and follows the recorded side');
 }
 {
- const ui=await screen();ui.step();
+ const ui=await screen();ui.step();assert.equal(ui.reasonCalls,0);
  for(let i=0;i<3;i++)ui.elements.get('begin').click();
  ui.press('Enter');ui.press('Escape');
  assert.equal(ui.record().phase,'FLOW');assert.equal(ui.record().records.length,0);

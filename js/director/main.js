@@ -55,6 +55,7 @@ try {
    if(event.key==='ArrowLeft')setSide('left');if(event.key==='ArrowRight')setSide('right');
    const n=Number(event.key);if(n>=1&&n<=3)$('cards').querySelectorAll('.card:not([hidden])')[n-1]?.click();
  });
+ let cardReasons;
  function render() {
    if(lastPhase!==game.phase){
      if(game.phase==='COMMAND'&&game.replayInputs){const entry=game.replayInputs.find(x=>x.encounterId===game.state.encounterIndex+1);game.queue(entry?.command??command());game.view.side=game.pending.side;game.commit();}
@@ -83,10 +84,15 @@ try {
    $('left').disabled=!!game.replayInputs;$('right').disabled=!!game.replayInputs;$('left').setAttribute('aria-pressed',side==='left');$('right').setAttribute('aria-pressed',side==='right');
    const displayed=['PRESENT','ADVANCE'].includes(game.phase)?game.resolution.committedCommand:game.pending;
    $('pending').textContent=CARDS[displayed.id].name;$('consequence').textContent=CARDS[displayed.id].cost;
-   $('hold').disabled=!canHold();
+   const selectable=canHold();$('hold').disabled=!selectable;
    const snapshot=game.commandSnapshot(),attack=snapshot.possessionTeam==='A',ids=rules.enabledCards.filter(id=>CARDS[id].kind===(attack?'attack':'defence'));
    const key=ids.join(',');if(cardKey!==key){cardKey=key;for(const button of $('cards').children)button.hidden=!ids.includes(button.dataset.card);}
-   for(const button of $('cards').children){const reason=cardButtonReason(snapshot,command(button.dataset.card,side),game);button.disabled=button.hidden||storage.conflicted||!!reason||!['FLOW','COMMAND','HALFTIME'].includes(game.phase)||!!game.replayInputs;button.title=reason??CARDS[button.dataset.card].cost;button.setAttribute('aria-pressed',displayed.id===button.dataset.card);}
+   const intent=(game.halftimeFlow??game.flow)?.opponentIntent;
+   if(selectable&&(cardReasons?.game!==game||cardReasons.snapshot!==snapshot||cardReasons.intent!==intent||cardReasons.side!==side)){
+     const reasons=new Map(ids.map(id=>[id,cardButtonReason(snapshot,command(id,side),game)]));
+     cardReasons={game,snapshot,intent,side,reasons};
+   }
+   for(const button of $('cards').children){const id=button.dataset.card,reason=selectable&&!button.hidden?cardReasons.reasons.get(id):null;button.disabled=button.hidden||!!reason||!selectable;button.title=reason??CARDS[id].cost;button.setAttribute('aria-pressed',displayed.id===id);}
    $('seed-label').textContent=`경기 ${game.state.seed} · ${game.state.encounterIndex}국면`;
    if(lastPhase!==game.phase) {
      lastPhase=game.phase;if(game.phase==='FLOW')notice='';if(game.phase==='PRESENT')notice=`${CARDS[game.resolution.committedCommand.id].name} 전달됨. 결과를 확인하세요.`;
