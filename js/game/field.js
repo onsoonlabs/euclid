@@ -10,6 +10,8 @@
 //
 // 렌더러(픽셀) 좌표와 절대 섞지 않는다 — 변환은 UI 레이어가 담당한다(§3).
 
+export const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
 export const FIELD = {
   length: 105, width: 68,
   halfLength: 52.5, halfWidth: 34,

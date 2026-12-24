@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMatch, tick, SIM_DT } from '../js/game/match.js';
-import { stepPlay } from '../js/game/decide.js';
+import { placeKickoff, stepPlay } from '../js/game/decide.js';
 import { anchorToWorld } from '../js/game/field.js';
 
 const cfg = JSON.parse(readFileSync(new URL('../data/engine.json', import.meta.url)));
@@ -32,6 +32,29 @@ function formation(s, directions, taker) {
 function possession(s) {
   return [s.phase, s.possessionTeamId, s.ball.mode, s.ball.ownerId, s.ball.carrierId, s.rng.state];
 }
+
+for (const id of ['A2', 'B2']) {
+  const s = playing(), changed = id === 'A2';
+  s.clockSeconds = 12; s._seqPasses = 4; s._seqTarget = 8; s._possChangedAt = 2;
+  s.players[id].position = { x: 0, z: 0 };
+  Object.assign(s.ball, { mode: 'LOOSE', carrierId: null, position: { x: 0, y: 0, z: 0 }, _offside: { team: 'B', ids: {} } });
+  const before = s.eventLog.length;
+  stepPlay(s, SIM_DT);
+  assert.deepEqual(possession(s), ['IN_PLAY', id[0], 'CONTROLLED', id, id, changed ? 1199730185 : 1831565855]);
+  assert.deepEqual([s._seqPasses, s._seqTarget, s._possChangedAt], changed ? [0, 5, 12] : [4, 8, 2]);
+  assert.deepEqual([s.players[id].hasBall, s.ball.lastTouchPlayerId, s.ball._offside], [true, id, null]);
+  assert.deepEqual(s.eventLog.slice(before), changed ? [{ t: 12, half: 1, type: 'COLLECT', team: 'A', by: id }] : []);
+}
+
+const restart = playing();
+for (const id of ['A2', 'B1', 'B11']) restart.players[id].position = { x: 0, z: 0 };   // 상대·GK·퇴장
+restart.players.B4.position = { x: 1, z: 0 };
+restart.ball._offside = { team: 'A', ids: {} };
+restart.ball.position = { x: 3, y: 1, z: 4 };
+placeKickoff(restart, 'B');
+assert.deepEqual(possession(restart), ['IN_PLAY', 'B', 'CONTROLLED', 'B4', 'B4', 1831565855]);
+assert.deepEqual([restart.players.B4.position, restart.players.B4.velocity], [{ x: 0, z: 0 }, { x: 0, z: 0 }]);
+assert.deepEqual([restart.ball.position, restart.ball.velocity, restart.ball._offside], [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, null]);
 
 const goal = playing();
 goal.clockSeconds = 20;
