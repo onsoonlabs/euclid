@@ -18,13 +18,27 @@ while(state.phase!=='HALFTIME' && state.tickCount<20000){
   }
 }
 assert.equal(state.phase,'HALFTIME');
-check('시드 3 전반 상대 점유 방향과 비율',()=>{
-  const row=halftimeBrief(state,stc).find(r=>r.suggest?.group==='defend_zone');
-  assert.ok(central>wing);
-  assert.equal(row.suggest.option,'central',JSON.stringify({central,wing,text:row.text}));
-  assert.ok(row.text.includes('중앙') && row.text.includes(Math.round(100*central/(central+wing))+'%'));
+const zoneAdvice=()=>halftimeBrief(state,stc).find(r=>r.suggest?.group==='defend_zone');
+function checkAdvice(central,wing){
+  const row=zoneAdvice();
+  if(central===wing)return assert.equal(row,undefined);
+  const [option,word,ticks]=central>wing?['central','중앙',central]:['wing','측면',wing];
+  assert.equal(row.suggest.option,option,JSON.stringify({central,wing,text:row.text}));
+  assert.ok(row.text.includes(`${Math.round(100*ticks/(central+wing))}%는 ${word}`),row.text);
+}
+check('실제 경기에서 센 상대 점유가 조언의 방향과 비율이 된다',()=>{
+  assert.ok(central+wing>0);
   assert.deepEqual(state.seq.firstHalfB,{central,wing});
+  checkAdvice(central,wing);
 });
+for(const [name,central,wing] of [['중앙 우세',80,20],['측면 우세',31,69],['동률',5,5],['표본 없음',0,0]])check(`하프타임 조언: ${name}`,()=>{
+  state.seq.firstHalfB={central,wing};
+  checkAdvice(central,wing);
+});
+// 아래 버튼 검사는 정책이 어떻게 두든 같도록, 수비 구역과 총공세 제안만 뜨는 상태를 직접 만든다.
+state.seq.firstHalfB={central:80,wing:20};
+state.stats={...state.stats,possTicks:{A:1,B:1},onTarget:{A:1,B:1},xg:{A:1,B:1}};
+state.stance.A.defend_zone='balance';state.stance.A.mentality='balance';state.pending.A=null;
 state.score.A=0;state.score.B=1; // 수비 구역과 총공세 제안을 함께 띄운다.
 function element(){return {children:[],disabled:false,classList:{toggle(){},remove(){}},appendChild(child){this.children.push(child);}};}
 const ht=element(),htback=element();

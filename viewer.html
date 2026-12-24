@@ -208,7 +208,7 @@
   import { createMatch, tick, SIM_DT, HALF_SECONDS } from './js/game/match.js';
   import { seekCapture } from './js/game/capture.js';
   import { makeView, draw, pickPlayer } from './js/ui/pitch2d.js';
-  import { selectStance, acceptAdvice, playSub, halftimeBrief } from './js/game/stance.js';
+  import { ensureStance, selectStance, acceptAdvice, playSub, halftimeBrief } from './js/game/stance.js';
   import { resolvedFor } from './js/game/effects.js';
   const $ = (id) => document.getElementById(id);
   const view = makeView($('pitch'));
@@ -405,6 +405,8 @@
     // pol 을 안 넘기면 관전 화면만 정책 꺼진 옛 엔진이 된다 — 디자이너가 학습 결과가 아닌 것을 보게 된다.
     state = createMatch(seed, cfg, com, stc, pol);
     state.haltAtHalftime = true;        // 하프타임에 멈춘다(참모 질의·선수 제안)
+    ensureStance(state, stc);           // 멈춘 채 시작해도 전술판이 앞 경기 상태로 남지 않는다
+    succSeen = 0; succUntil = 0; $('succt').textContent = '';
     acc = 0; feedId = 0; htButtons = null; $('feed').innerHTML = ''; $('ht').classList.remove('show'); $('htback').classList.remove('show');
   }
   window.__dbg = { state: () => state, tick: (n) => { for (let i = 0; i < (n || 1); i++) tick(state); return state.clockSeconds; } };
