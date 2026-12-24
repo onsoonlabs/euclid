@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMatch, tick, SIM_DT } from '../js/game/match.js';
 import { placeKickoff, stepPlay } from '../js/game/decide.js';
+import { createRng } from '../js/game/rng.js';
 import { anchorToWorld } from '../js/game/field.js';
 
 const cfg = JSON.parse(readFileSync(new URL('../data/engine.json', import.meta.url)));
@@ -56,14 +57,63 @@ assert.deepEqual(possession(restart), ['IN_PLAY', 'B', 'CONTROLLED', 'B4', 'B4',
 assert.deepEqual([restart.players.B4.position, restart.players.B4.velocity], [{ x: 0, z: 0 }, { x: 0, z: 0 }]);
 assert.deepEqual([restart.ball.position, restart.ball.velocity, restart.ball._offside], [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, null]);
 
+// 물리에서 재개하면 즉시 반환하고, 소유 판정에서 재개하면 같은 틱의 캐리어 행동까지 반영한다.
+function transition(s, events, x, z, draws) {
+  const before = s.eventLog.length, rng = createRng(s.rng.state);
+  for (let i = 0; i < draws; i++) rng.float();
+  stepPlay(s, SIM_DT);
+  assert.deepEqual(s.eventLog.slice(before).map(e => e.type === 'RESTART' ? e.kind : e.type), events);
+  assert.deepEqual(s.ball.position, { x, y: 0, z });
+  assert.equal(s.rng.state, rng.state);
+}
+
 const goal = playing();
 goal.clockSeconds = 20;
 Object.assign(goal.ball, { mode: 'SHOT', carrierId: null, position: { x: -52.4, y: 0, z: 0 }, velocity: { x: -24, y: 0, z: 0 } });
-stepPlay(goal, SIM_DT);
+transition(goal, ['GOAL'], 0, 0, 2);
 assert.deepEqual(goal.score, { A: 0, B: 1 });
 formation(goal, { A: 1, B: -1 }, 'A6');
 assert.deepEqual(possession(goal), ['IN_PLAY', 'A', 'CONTROLLED', 'A6', 'A6', 1199730185]);
 assert.deepEqual([goal._carryStart, goal._decideAt], [20, 20.85]);
+
+function checkRestart(s, events, x, z, owner, draws) {
+  s.clockSeconds = 20;
+  transition(s, events, x, z, draws);
+  assert.deepEqual([s.possessionTeamId, s.ball.ownerId, s.ball.carrierId], [owner[0], owner, owner]);
+  assert.deepEqual([s._carryStart, s._decideAt], [20, 20.85]);
+}
+
+for (const [kind, last, x, z, vx, vz, rx, rz, owner, draws] of [
+  ['throw', 'B', 10, 33.9, 0, 24, 10, 33.5, 'A2', 2],
+  ['goalkick', 'A', 52.4, 10, 24, 0, 43.5, 0, 'B2', 0],
+  ['corner', 'B', 52.4, -10, 24, 0, 51.5, -33, 'A2', 2],
+]) {
+  const s = playing();
+  Object.assign(s.ball, { mode: 'SHOT', carrierId: null, lastTouchTeamId: last, position: { x, y: 0, z }, velocity: { x: vx, y: 0, z: vz } });
+  checkRestart(s, [kind], rx, rz, owner, draws);
+}
+
+const os = playing();
+os.players.B6.position = { x: -35, z: 0 };
+Object.assign(os.ball, { mode: 'LOOSE', carrierId: null, position: { x: -35, y: 0, z: 0 }, _offside: { team: 'B', ids: { B6: { x: -51, z: 0 } } } });
+checkRestart(os, ['OFFSIDE'], -48.379999999999995, 0, 'A2', 2);
+
+function tackle(seed, x) {
+  const s = playing();
+  s.cfg = { ...cfg, action: { ...cfg.action, turnoverBase: 100 } };
+  s.rng.state = seed;
+  Object.assign(s.players.B6, { position: { x, z: 0 }, velocity: { x: -2, z: 0 } });
+  Object.assign(s.players.A2, { position: { x: x + 1, z: 0 }, velocity: { x: -6, z: 0 }, yellowCards: 1 });
+  s.ball.position = { x, y: 0, z: 0 };
+  return s;
+}
+const free = tackle(1, -20);
+checkRestart(free, ['FOUL', 'CARD', 'SENT_OFF', 'freekick'], -21.12, 0, 'B6', 3);
+assert.equal(free.eventLog.at(-2).reason, 'second_yellow');
+const pk = ['FOUL', 'penalty', 'SHOT'];
+checkRestart(tackle(2, -40), [...pk, 'GOAL'], 1.12, 0, 'A6', 9);
+checkRestart(tackle(29, -40), [...pk, 'SAVE'], -51, 0, 'A1', 9);
+checkRestart(tackle(13, -40), [...pk, 'PK_MISS', 'goalkick'], -42.38000624707183, -0.0004998438232040613, 'A2', 5);
 
 const half = playing();
 half.phase = 'HALFTIME';
