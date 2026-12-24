@@ -36,12 +36,10 @@ Chromium에서 시드 42 첫 세 국면을 1배속 가상 시계로 0.5초마다
 
 - 상위 이슈: https://github.com/onsoonlabs/euclid/issues/4
 - 단계 이슈: M0 #5, M1 #6, M2 #7, M3 #8, M4 #9, M5 #10, M6 #11.
-- 작업 디렉터리: `/Users/jiwon/develop/projects/euclid/.claude/worktrees/director-game`
 - 브랜치: `codex/director-game`, 기준 main: `4cfa70247fe392271961467c7d5850e9d1d12dbb`.
 - 현재 판정 버전과 저장본 호환성은 위 「지원·침투 카드의 연결 판정」 절을 본다. 마지막 커밋은 이 브랜치의 `git log -1`로 확인한다.
-- 원래 루트 `feature/continuous-match-engine`의 문서·이미지 변경 및 기존 detached worktree는 보존했다.
 - 외부 권한: GitHub 이슈 등록·진행 기록, Higgsfield 누적 300크레딧 내 제작. push/PR/merge/배포/새 의존성은 포함하지 않는다.
-- 실행 서버: `python3 tools/serve.py 8650`, 게임 http://localhost:8650/, 비교 http://localhost:8650/director-lab.html. 서버가 없으면 해당 작업 디렉터리에서 재실행한다. `npm start`는 8642를 사용한다.
+- 실행 서버: `python3 tools/serve.py 8650`, 게임 http://localhost:8650/, 비교 http://localhost:8650/director-lab.html. 서버가 없으면 저장소 루트에서 다시 실행한다. `npm start`는 8642를 사용한다.
 
 ## 구현된 단계
 
@@ -81,7 +79,7 @@ Chromium에서 시드 42 첫 세 국면을 1배속 가상 시계로 0.5초마다
 
 ## 자산과 비용
 
-Higgsfield MCP 원본 25개를 런타임에서 사용한다. 생성 완료26건(비런타임 콘셉트1 포함), 실패1건. 계정 잔액910→832, 누적 사용78/300, 진행 예약0, 남은 승인222크레딧. 개별 영수증은 노출되지 않아 견적 및 배치별 잔액 차이로 확인했다. 실패분은 배치 합계에서 환급 확인했다.
+Higgsfield MCP 원본 25개를 런타임에서 사용한다. 생성 완료26건(비런타임 콘셉트1 포함), 실패1건. 누적 사용78/300(계정에서 줄어든 합계도78), 진행 예약0, 남은 승인222크레딧. 개별 영수증은 노출되지 않아 견적 및 배치별 잔액 차이로 확인했다. 실패분은 배치 합계에서 환급 확인했다.
 
 정본 예산: `director-probes/generation-ledger.json`. 원본 검사: `../assets/director/production-notes.md`. PNG 합계87,962,748바이트. 제공자 축소 WebP 하나를 검토했으나 줄무늬/후광이 생겨 채택하지 않았다. 추가 과금이나 재생성은 필요하지 않았다.
 

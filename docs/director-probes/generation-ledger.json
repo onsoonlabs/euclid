@@ -7,12 +7,10 @@
     "authorizedCredits": 300,
     "quotedCompletedCredits": 78,
     "observedBatchDebitCredits": 78,
-    "accountBalanceBefore": 910,
-    "accountBalanceAfter": 832,
     "pendingReservedCredits": 0,
     "budgetUsedCredits": 78,
     "remainingAuthorizedCredits": 222,
-    "verification": "26 completed jobs quoted at 3 credits each, 1 failed generation refunded: account 910 to 832. Initial production balance 889, after first nine completions and one failure 862, final 832. Individual receipts not exposed; amounts verified as aggregate balance deltas.",
+    "verification": "26 completed jobs quoted at 3 credits each, 1 failed generation refunded: 78 credits debited in total. The first nine production completions and one failure debited 27. Individual receipts not exposed; amounts verified as aggregate balance deltas.",
     "rule": "Before each submission: budgetUsedCredits + pendingReservedCredits + newQuotedCredits <= authorizedCredits. Query pending IDs before retrying. Log refunds only when verified.",
     "allocations": [
       {
