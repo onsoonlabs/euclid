@@ -46,6 +46,7 @@ export function loadPolicy(path) {
 }
 
 export function savePolicy(path, pol, generation, champ) {
+  if (champ === null) return writePolicy(path, { ...pol, generation });
   function rounded(name, arch, weights) {
     checkVector(name, arch, weights);
     return weights.map(x => +x.toFixed(4));
@@ -57,6 +58,10 @@ export function savePolicy(path, pol, generation, champ) {
     const { arch, features } = pol[key];
     next[key] = { arch, ...(key === 'duel' ? { features } : {}), weights: rounded(key, arch, champ[key]) };
   }
+  return writePolicy(path, next);
+}
+
+function writePolicy(path, next) {
   const tmp = `${path}.${randomUUID()}.tmp`;
   const fd = fs.openSync(tmp, 'wx');
   try {
@@ -64,6 +69,7 @@ export function savePolicy(path, pol, generation, champ) {
     finally { fs.closeSync(fd); }
     loadPolicy(tmp);
     fs.renameSync(tmp, path);
+    return next;
   } catch (err) {
     fs.rmSync(tmp, { force: true });
     throw err;

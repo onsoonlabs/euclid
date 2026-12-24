@@ -31,6 +31,7 @@
 import { readFileSync, appendFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { parseArgs, loadPolicy, savePolicy } from './selfplay-storage.mjs';
+import { centeredRanks } from './selfplay-ranks.mjs';
 import { makeEvaluator, MODULES } from './selfplay-eval.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -43,7 +44,7 @@ const { gens: GENS, pop: POP, matches: MATCHES, half: HALF, sigma: SIGMA, lr: LR
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 function gauss(r) { const u = Math.max(1e-9, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
-const pol = loadPolicy(POLICY_PATH);
+let pol = loadPolicy(POLICY_PATH);
 const ARCHES = {
   off: pol.arch || null,
   car: pol.carrier?.arch || null,
@@ -100,13 +101,6 @@ function unflatten(v) {
   for (const k of MODULES) { const n = champ[k].length; out[k] = v.slice(i, i + n); i += n; }
   return out;
 }
-/** 중앙 0 · 합 0 인 순위 가중치. 잘한 표본은 +, 못한 표본은 −. */
-function centeredRanks(vals) {
-  const idx = vals.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
-  const u = new Array(vals.length);
-  for (let r = 0; r < idx.length; r++) u[idx[r][1]] = r / Math.max(1, idx.length - 1) - 0.5;
-  return u;
-}
 
 // ── 실행 ─────────────────────────────────────────────────────
 console.log(`자기대국 시작 — 세대 ${GENS} · 개체 ${POP} · 경기 ${MATCHES}/개체 · 하프 ${HALF}초 · σ ${SIGMA} · lr ${LR} · 워커 ${WORKERS}`);
@@ -142,21 +136,23 @@ for (let g = 1; g <= GENS; g++) {
     for (let i = 0; i < theta.length; i++) step[i] += w * e[i];
   }
   const scale = (LR * SIGMA) / (2 * DIRS);
-  champ = unflatten(theta.map((x, i) => x + scale * step[i]));
+  if (!Number.isFinite(scale)) throw Error('off 가중치 갱신 배율이 유한수가 아닙니다');
+  const adopted = u.some(x => x !== 0);
+  if (adopted) champ = unflatten(theta.map((x, i) => x + scale * step[i]));
   gen++;
-  savePolicy(POLICY_PATH, pol, gen, champ);
+  pol = savePolicy(POLICY_PATH, pol, gen, adopted ? champ : null);
 
   const finite = fits.filter(Number.isFinite);
   const bestGd = finite.length ? Math.max(...finite) : 0;
   const stepNorm = Math.hypot(...step.map((x) => x * scale));
   const mins = (Date.now() - t0) / 60000;
-  console.log(`세대 ${gen}: 갱신 (최고 득실차 +${bestGd.toFixed(2)}, 표본 ${fits.length}, 퇴화 ${rejected}, 걸음 ${stepNorm.toFixed(3)}) · ${(mins / g).toFixed(2)}분/세대`);
+  console.log(`세대 ${gen}: ${adopted ? '갱신' : '전원 동점으로 갱신하지 않음'} (최고 득실차 +${bestGd.toFixed(2)}, 표본 ${fits.length}, 퇴화 ${rejected}, 걸음 ${stepNorm.toFixed(3)}) · ${(mins / g).toFixed(2)}분/세대`);
   try {
-    appendFileSync(LOG_PATH, JSON.stringify({ gen, adopted: true, gd: +bestGd.toFixed(3), rejected,
+    appendFileSync(LOG_PATH, JSON.stringify({ gen, adopted, gd: +bestGd.toFixed(3), rejected,
       step: +stepNorm.toFixed(4), weights: theta.length }) + '\n');
   } catch { /* 로그 실패는 주행을 막지 않는다 */ }
 }
 
 for (const w of pool) await w.terminate();
 console.log(`\n최종 세대 ${gen}`);
-console.log(`→ ${POLICY_PATH} 갱신됨. 검증: npm run sim:realism`);
+console.log(`→ ${POLICY_PATH} 저장됨. 검증: npm run sim:realism`);

@@ -18,7 +18,7 @@
     "loop:report": "node sim/report.mjs",
     "loop:guard": "node .claude/loop/guard.mjs",
     "sim:offside": "node sim/offside-lint.mjs",
-    "sim:selfplay-test": "node sim/selfplay-storage-test.mjs",
+    "sim:selfplay-test": "node sim/selfplay-storage-test.mjs && node sim/selfplay-ranks-test.mjs",
     "selfplay": "node sim/selfplay.mjs",
     "sim:diagnose": "node sim/diagnose.mjs",
     "sim:capture": "node sim/viewer-capture-test.mjs",
