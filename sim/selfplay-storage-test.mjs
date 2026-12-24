@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { savePolicy, parseArgs } from './selfplay-storage.mjs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dir = fs.mkdtempSync(join(tmpdir(), 'selfplay-'));
+const path = join(dir, 'policy.json'), log = join(dir, 'run.log');
+const script = fileURLToPath(new URL('./selfplay.mjs', import.meta.url));
+const run = (...args) => spawnSync(process.execPath, [script, '--policy', path, '--log', log,
+  '--gens', '1', '--pop', '2', '--matches', '1', '--half', '1', '--workers', '1', ...args], { cwd: dir, encoding: 'utf8', timeout: 10000 });
+function unchanged(bytes) {
+  assert.equal(fs.readFileSync(path, 'utf8'), bytes);
+  assert.deepEqual(fs.readdirSync(dir), ['policy.json']);
+}
+try {
+  const original = fs.readFileSync(new URL('../data/policy.json', import.meta.url), 'utf8');
+  fs.writeFileSync(path, original);
+  for (const args of [['--lr','oops'], ['--gens','0'], ['--matches','1.5'], ['--workers','0'], ['--pop','3'],
+    ['--pop','0'], ['--half','Infinity'], ['--sigma','-1'], ['--lr','0'], ['--unknown'], ['--log',path], ['--half'], ['--log','--lr','1']]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.ok(result.stderr.includes(args[0]), result.stderr);
+    unchanged(original);
+  }
+  console.log('PASS invalid selfplay arguments');
+  const pol = JSON.parse(original);
+  const champ = { off: pol.weights, car: pol.carrier.weights, gk: pol.gk.weights, def: pol.def.weights, duel: pol.duel.weights };
+  const next = { ...champ, off: champ.off.map(() => 1.23456) };
+  const expected = JSON.stringify({ ...pol, generation: 42, weights: champ.off.map(() => 1.2346),
+    carrier: { arch: pol.carrier.arch, weights: champ.car }, gk: { arch: pol.gk.arch, weights: champ.gk },
+    def: { arch: pol.def.arch, weights: champ.def }, duel: { arch: pol.duel.arch, features: pol.duel.features, weights: champ.duel } }, null, 2) + '\n';
+  savePolicy(path, pol, 42, next);
+  unchanged(expected);
+  console.log('PASS legacy policy bytes');
+  const rename = fs.renameSync;
+  try {
+    fs.renameSync = () => { throw Error('rename failed'); };
+    assert.throws(() => savePolicy(path, pol, 43, champ), /rename failed/);
+  } finally { fs.renameSync = rename; }
+  unchanged(expected);
+  assert.throws(() => savePolicy(path, pol, 43, { ...champ, car: champ.car.map(() => NaN) }), /carrier/);
+  unchanged(expected);
+  const overflow = run('--lr', '1e308', '--sigma', '2');
+  assert.equal(overflow.status, 1);
+  assert.match(overflow.stderr, /off 가중치/);
+  unchanged(expected);
+  console.log('PASS failed saves preserve policy');
+  assert.equal(parseArgs([], 1).workers, 1);
+  const bad = JSON.stringify({ ...pol, duel: { ...pol.duel, weights: [] } });
+  fs.writeFileSync(path, bad);
+  assert.equal(run().status, 1);
+  unchanged(bad);
+  const { gk, def, duel, ...legacy } = pol;
+  fs.writeFileSync(path, JSON.stringify(legacy));
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const saved = JSON.parse(fs.readFileSync(path));
+  assert.equal(saved.generation, pol.generation + 1);
+  assert.ok(!saved.gk && !saved.def && !saved.duel);
+  assert.equal(JSON.parse(fs.readFileSync(log)).gen, saved.generation);
+  console.log('PASS policy loading and optional modules');
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
