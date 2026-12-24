@@ -1,3 +1,4 @@
+import {playUntil} from './director-strategy.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DirectorMatch, presentationCuts } from '../js/director/match.js';
@@ -294,6 +295,30 @@ for(const [scene,owner,end,team,goals,eventIds,jsonHash] of [
  assert.deepEqual(beat.eventIds,eventIds);
  assert.equal(hash(JSON.stringify(beat)),jsonHash);
 });
+check('seed 1 opens with an uncontested advance',()=>{
+ const g=ready(1);g.commit();const cuts=presentationCuts(g.resolution);
+ assert.doesNotMatch(cuts.map(c=>c.text).join(' '),/돌파!|태클|경합/);
+ assert.match(cuts[2].text,/떨어져 있다/);
+ assert.match(cuts[3].text,/앞으로 몰고 간다/);
+});
+check('tackle and duel calls have a recorded contest between the beat actors',()=>{
+ for(let seed=1;seed<=20;seed++)for(let strategy=0;strategy<4;strategy++){
+  for(const r of playUntil(rules,seed,strategy).records){
+   const beat=r.beats.at(-1);
+   for(const cut of presentationCuts(r).filter(c=>/태클!|경합!/.test(c.text))){
+    assert(r.contests.some(c=>c.kind==='CARRY'&&c.actorId===beat.actorIds[0]&&c.defenderId===beat.actorIds[1]),
+     JSON.stringify({seed,strategy,id:r.encounterId,kind:beat.kind,text:cut.text}));
+   }
+  }
+ }
+});
+check('a loose ball has no possession claim after defensive movement',()=>{
+ const r=playUntil(rules,42,2,22).resolution;
+ assert.equal(r.nextState.ball.mode,'LOOSE');
+ const result=presentationCuts(r).at(-1);
+ assert.doesNotMatch(result.text,/홍림 소유|청해 소유/);
+ assert.match(result.text,/공은 아직 주인 없음/);
+});
 check('loose passes show the recorded defender and flight even in saved two-actor beats',()=>{
  const ground=(seed,n)=>{const g=ready(seed);while(g.records.length<n&&g.phase!=='REVIEW')g.advancePhase();return g.records[n-1];};
  const aerial=fixtureGame(rules,'switch',4);aerial.queue(command('switch_play'));aerial.commit();
@@ -303,7 +328,7 @@ check('loose passes show the recorded defender and flight even in saved two-acto
   assert(beat.eventTypes.includes('PASS_LOOSE'));assertTeamActors(cuts);
   assert.equal(beat.kind,mode);assert.equal(beat.flight,mode!=='PASS');assert.equal(beat.actorIds[2],defenderId);
   const defender=player(beat.from,defenderId),cut=cuts.find(c=>c.cut===(defender.team==='A'?'ours':'opponent'));
-  assert.deepEqual(cut.actorIds,[defenderId]);assert.equal(cut.text,`${defender.team==='A'?'청해':'홍림'} ${defender.number}번, 패스 길에서 떨어져 있다`);
+  assert.deepEqual(cut.actorIds,[defenderId]);assert.equal(cut.text,`${defender.team==='A'?'청해':'홍림'} ${defender.number}번, ${mode==='PASS'?'패스 길':'낙하지점'}에서 떨어져 있다`);
   const y=interpolate({...cuts.find(c=>c.cut==='ball'),t:.3}).ball.y;
   if(mode==='PASS')assert.equal(y,0);else assert(y>0);
   const old=copy(r);Object.assign(old.beats.at(-1),{kind:'AERIAL_PASS',actorIds:beat.actorIds.slice(0,2)});

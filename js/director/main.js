@@ -94,7 +94,7 @@ try {
    $('phase').textContent=game.paused?'일시정지':phases[game.phase];$('pause').textContent=game.paused?'재개':'일시정지';$('speed').textContent=game.speed+'×';$('skip').disabled=storage.conflicted||game.phase!=='PRESENT';
    $('pause').disabled=resumeBlocked();
    for(const id of ['speed','continue'])$(id).disabled=storage.conflicted;
-   $('possession').textContent=`${shown.possessionTeam==='A'?'청해':'홍림'} 공격`;
+   $('possession').textContent=shown.ball.mode==='LOOSE'&&!game.state.restart?'공 경합 중':`${shown.possessionTeam==='A'?'청해':'홍림'} 공격`;
    const owner=shown.players.find(p=>p.id===shown.ball.ownerId),nearest=owner?shown.players.filter(p=>p.team!==owner.team&&p.role!=='GK').sort((a,b)=>distance(a.position,owner.position)-distance(b.position,owner.position))[0]:null;
    const live=owner&&nearest?`${Math.abs(owner.position.z)>14?'측면':'중앙'}에서 ${owner.team==='A'?'청해':'홍림'} ${owner.number}번 소유. 수비수까지 ${Math.round(distance(owner.position,nearest.position))}m.`:'';
    $('caption').textContent=game.phase==='FLOW'?live:projection.text;

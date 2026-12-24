@@ -16,11 +16,11 @@ export function presentationAction(r) {
     if(!contest||!last.from.players.some(p=>p.id===contest.defenderId))return null;
     action={...last,kind:pass.mode,flight:pass.mode!=='PASS',actorIds:[...last.actorIds,contest.defenderId]};
   }
-  return {last,action,loose};
+  return {last,action,loose,advance:linked.some(e=>e.type==='ADVANCE')};
 }
 // A presentation montage reads an already committed record; it never resolves an action.
 export function presentationCuts(r) {
-  const {last,action,loose}=presentationAction(r);
+  const {last,action,loose,advance}=presentationAction(r);
   const first=r.beats[0]===last?action:r.beats[0];
   const changes=r.appliedChanges.filter(c=>c.team==='A'&&distance(c.from,c.to)>.01);
   const moving=changes.map(c=>c.playerId),players=first.from.players;
@@ -31,9 +31,18 @@ export function presentationCuts(r) {
   const attackName=name(players.find(p=>p.id===attacker)),defendName=name(players.find(p=>p.id===defender));
   const shot=isShotResult(action.kind),pass=isPassCut(action.kind);
   const opposing=attacking==='A'?defender:attacker,ours=attacking==='A'?attacker:defender;
-  const call=id=>id===attacker?`${attackName} ${shot?'슛!':pass?'패스!':'돌파!'}`:loose?`${defendName}, 패스 길에서 떨어져 있다`:`${defendName||'수비'} ${shot?'골문을 지킨다':pass?'패스 길을 막는다':'태클!'}`;
+  const foul=action.kind==='FOUL';
+  const call=id=>{
+    if(advance)return id===attacker?`${attackName}, 앞으로 몰고 간다!`:`${defendName}, 떨어져 있다`;
+    if(foul)return id===attacker?`${attackName}, 반칙을 당했다!`:`${defendName}, 반칙!`;
+    if(id===attacker)return `${attackName} ${shot?'슛!':pass?'패스!':'돌파!'}`;
+    if(loose)return `${defendName}, ${action.kind==='PASS'?'패스 길':'낙하지점'}에서 떨어져 있다`;
+    return `${defendName||'수비'} ${shot?'골문을 지킨다':pass?'패스 길을 막는다':'태클!'}`;
+  };
+  const actionText=shot?'골문으로!':pass?'공을 따라간다':advance?`${attackName}, 전진!`:foul?'프리킥!':`${attackName}, 경합!`;
   const received=r.events.find(e=>e.type==='RECEIVE'&&moving.includes(e.actorId));
-  const effect=received?`이동한 ${name(players.find(p=>p.id===received.actorId))}에게 연결`:changed?`${changed}${r.nextState.possessionTeam!=='A'?' · 이동한 채 홍림 소유':''}`:'추가 지시 이동 없음';
+  const possession=r.nextState.ball?.mode==='LOOSE'?' · 이동한 채 공은 아직 주인 없음':r.nextState.possessionTeam!=='A'?' · 이동한 채 홍림 소유':'';
+  const effect=received?`이동한 ${name(players.find(p=>p.id===received.actorId))}에게 연결`:changed?`${changed}${possession}`:'추가 지시 이동 없음';
   const resultText=r.beats.filter(b=>b.kind!=='TACTIC').map(b=>b.text).join(' ')+` · ${effect}`;
   const still=b=>({...b,to:b.from});
   return [
@@ -41,7 +50,7 @@ export function presentationCuts(r) {
     {...(r.beats.find(b=>b.kind==='TACTIC')??still(first)),cut:'movement',duration:.8,text:changed||'움직인 선수 없음',actorIds:moving},
     {...still(action),cut:'opponent',duration:.5,text:call(opposing),actorIds:opposing?[opposing]:[],attackingActor:opposing===attacker},
     {...still(action),cut:'ours',duration:.55,text:call(ours),actorIds:ours?[ours]:[],attackingActor:ours===attacker},
-    {...action,to:{...action.to,score:action.from.score},cut:pass||shot?'ball':'face',duration:.45,text:shot?'골문으로!':pass?'공을 따라간다':`${attackName}, 경합!`,actorIds:attacker?[attacker]:[]},
+    {...action,to:{...action.to,score:action.from.score},cut:pass||shot?'ball':'face',duration:.45,text:actionText,actorIds:attacker?[attacker]:[]},
     {...action,from:action.to,to:action.to,cut:'result',duration:.6,text:resultText}
   ];
 }
