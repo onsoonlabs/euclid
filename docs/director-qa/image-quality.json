@@ -1,0 +1,227 @@
+{
+  "assets/director/stadium-empty.webp": {
+    "alpha": 0.0,
+    "white.R": 2.37069,
+    "white.G": 1.55114,
+    "white.B": 3.41964,
+    "black.R": 2.37069,
+    "black.G": 1.55114,
+    "black.B": 3.41964
+  },
+  "assets/director/striker-ready.webp": {
+    "alpha": 0.19638,
+    "white.R": 0.4155,
+    "white.G": 0.36334,
+    "white.B": 0.3956,
+    "black.R": 0.41508,
+    "black.G": 0.3576,
+    "black.B": 0.39112
+  },
+  "assets/director/defender-ready.webp": {
+    "alpha": 0.19791,
+    "white.R": 0.36424,
+    "white.G": 0.3729,
+    "white.B": 0.36621,
+    "black.R": 0.35672,
+    "black.G": 0.37084,
+    "black.B": 0.3656
+  },
+  "assets/director/keeper-ready.webp": {
+    "alpha": 0.2008,
+    "white.R": 0.37572,
+    "white.G": 0.37525,
+    "white.B": 0.38488,
+    "black.R": 0.36286,
+    "black.G": 0.36774,
+    "black.B": 0.38189
+  },
+  "assets/director/card-screen.webp": {
+    "alpha": 0.0,
+    "white.R": 2.03415,
+    "white.G": 1.91392,
+    "white.B": 1.70447,
+    "black.R": 2.03415,
+    "black.G": 1.91392,
+    "black.B": 1.70447
+  },
+  "assets/director/card-support.webp": {
+    "alpha": 0.0,
+    "white.R": 2.04575,
+    "white.G": 1.94736,
+    "white.B": 1.78815,
+    "black.R": 2.04575,
+    "black.G": 1.94736,
+    "black.B": 1.78815
+  },
+  "assets/director/stadium-goal.webp": {
+    "alpha": 0.0,
+    "white.R": 2.66015,
+    "white.G": 1.69417,
+    "white.B": 4.35761,
+    "black.R": 2.66015,
+    "black.G": 1.69417,
+    "black.B": 4.35761
+  },
+  "assets/director/stadium-bench.webp": {
+    "alpha": 0.0,
+    "white.R": 2.48885,
+    "white.G": 1.69167,
+    "white.B": 3.85942,
+    "black.R": 2.48885,
+    "black.G": 1.69167,
+    "black.B": 3.85942
+  },
+  "assets/director/striker-run.webp": {
+    "alpha": 0.19135,
+    "white.R": 0.38558,
+    "white.G": 0.39745,
+    "white.B": 0.37931,
+    "black.R": 0.38243,
+    "black.G": 0.39515,
+    "black.B": 0.37209
+  },
+  "assets/director/defender-run.webp": {
+    "alpha": 0.20634,
+    "white.R": 0.38831,
+    "white.G": 0.3888,
+    "white.B": 0.38091,
+    "black.R": 0.37509,
+    "black.G": 0.38342,
+    "black.B": 0.37866
+  },
+  "assets/director/striker-kick.webp": {
+    "alpha": 0.1944,
+    "white.R": 0.37725,
+    "white.G": 0.39748,
+    "white.B": 0.37443,
+    "black.R": 0.37913,
+    "black.G": 0.40172,
+    "black.B": 0.37343
+  },
+  "assets/director/defender-kick.webp": {
+    "alpha": 0.18955,
+    "white.R": 0.30349,
+    "white.G": 0.40601,
+    "white.B": 0.38296,
+    "black.R": 0.29518,
+    "black.G": 0.4148,
+    "black.B": 0.38692
+  },
+  "assets/director/striker-recover.webp": {
+    "alpha": 0.2011,
+    "white.R": 0.3776,
+    "white.G": 0.37434,
+    "white.B": 0.38854,
+    "black.R": 0.37468,
+    "black.G": 0.37208,
+    "black.B": 0.37514
+  },
+  "assets/director/defender-recover.webp": {
+    "alpha": 0.19918,
+    "white.R": 0.37248,
+    "white.G": 0.37399,
+    "white.B": 0.36803,
+    "black.R": 0.36332,
+    "black.G": 0.37224,
+    "black.B": 0.36838
+  },
+  "assets/director/keeper-green-ready.webp": {
+    "alpha": 0.18938,
+    "white.R": 0.38199,
+    "white.G": 0.37931,
+    "white.B": 0.37059,
+    "black.R": 0.37691,
+    "black.G": 0.37123,
+    "black.B": 0.37119
+  },
+  "assets/director/keeper-dive-yellow.webp": {
+    "alpha": 0.1835,
+    "white.R": 0.32904,
+    "white.G": 0.32216,
+    "white.B": 0.36687,
+    "black.R": 0.32543,
+    "black.G": 0.32081,
+    "black.B": 0.36693
+  },
+  "assets/director/keeper-dive-green.webp": {
+    "alpha": 0.18598,
+    "white.R": 0.38428,
+    "white.G": 0.34531,
+    "white.B": 0.36892,
+    "black.R": 0.38749,
+    "black.G": 0.34277,
+    "black.B": 0.36889
+  },
+  "assets/director/coach-blue-watch.webp": {
+    "alpha": 0.17123,
+    "white.R": 0.31338,
+    "white.G": 0.31652,
+    "white.B": 0.29856,
+    "black.R": 0.31128,
+    "black.G": 0.31495,
+    "black.B": 0.2969
+  },
+  "assets/director/coach-red-watch.webp": {
+    "alpha": 0.15706,
+    "white.R": 0.32302,
+    "white.G": 0.32556,
+    "white.B": 0.32601,
+    "black.R": 0.31767,
+    "black.G": 0.32621,
+    "black.B": 0.32712
+  },
+  "assets/director/coach-blue-command.webp": {
+    "alpha": 0.19802,
+    "white.R": 0.39084,
+    "white.G": 0.38982,
+    "white.B": 0.30456,
+    "black.R": 0.39346,
+    "black.G": 0.39326,
+    "black.B": 0.27682
+  },
+  "assets/director/coach-red-command.webp": {
+    "alpha": 0.19965,
+    "white.R": 0.38053,
+    "white.G": 0.40377,
+    "white.B": 0.40396,
+    "black.R": 0.38323,
+    "black.G": 0.41113,
+    "black.B": 0.41102
+  },
+  "assets/director/card-inside.webp": {
+    "alpha": 0.0,
+    "white.R": 2.08014,
+    "white.G": 1.97026,
+    "white.B": 1.72744,
+    "black.R": 2.08014,
+    "black.G": 1.97026,
+    "black.B": 1.72744
+  },
+  "assets/director/card-switch.webp": {
+    "alpha": 0.0,
+    "white.R": 2.17191,
+    "white.G": 1.97506,
+    "white.B": 1.8004,
+    "black.R": 2.17191,
+    "black.G": 1.97506,
+    "black.B": 1.8004
+  },
+  "assets/director/card-press.webp": {
+    "alpha": 0.0,
+    "white.R": 2.08561,
+    "white.G": 1.87467,
+    "white.B": 1.70994,
+    "black.R": 2.08561,
+    "black.G": 1.87467,
+    "black.B": 1.70994
+  },
+  "assets/director/card-drop.webp": {
+    "alpha": 0.0,
+    "white.R": 2.14796,
+    "white.G": 1.95148,
+    "white.B": 1.78114,
+    "black.R": 2.14796,
+    "black.G": 1.95148,
+    "black.B": 1.78114
+  }
+}
