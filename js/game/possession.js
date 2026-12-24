@@ -17,7 +17,8 @@ function drawSeqTarget(rng) {
 }
 
 export function gainControl(state, p, note) {
-  const b = state.ball;
+  const b = state.ball, previous = state.players[b.carrierId];
+  if (previous) previous.hasBall = false;   // 반칙 재개처럼 소유자가 있는 채로 넘어올 때
   b.mode = 'CONTROLLED'; b.carrierId = p.id; b.ownerId = p.id;
   b.velocity = { x: 0, y: 0, z: 0 }; b.intendedTargetPlayerId = null; b._offside = null;
   if (b._cross && penaltyBoxOf(p.position.x, p.position.z, state.attackDirection[p.teamId]) === 'opp') p._crossFinish = true;  // 박스서 크로스 받음 → 원터치
