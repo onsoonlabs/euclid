@@ -92,6 +92,14 @@ for(const [snapshot,message] of [[JSON.stringify({...JSON.parse(new DirectorMatc
  console.log(`PASS main.js rejected record ${message} blocks resume until start`);
 }
 
+{
+ const ui=await screen(),css=await readFile(new URL('../css/director.css',import.meta.url),'utf8');
+ for(const card of ui.elements.get('cards').children){const id=card['aria-describedby'];assert.equal(id,`card-detail-${card.dataset.card}`);assert(card.innerHTML.includes(`<small id="${id}">${CARDS[card.dataset.card].detail}</small>`));}
+ // Large text needs rows that grow with the card copy; a fixed height clips it.
+ assert.doesNotMatch(css,/#cards\{[^}]*[;{]height:/);
+ console.log('PASS card buttons expose their descriptions and the card row can grow');
+}
+
 for(const phase of ['FLOW','COMMAND']){
  const game=new DirectorMatch(rules,42);game.advancePhase();if(phase==='COMMAND')game.advancePhase();
  const ui=await screen(game.snapshot()),el=id=>ui.elements.get(id);
