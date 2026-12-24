@@ -145,7 +145,7 @@ function updatePossession(state, dt) {
       }
       // 굴절 — 루즈볼. 캐리어 반대쪽(태클러를 지나가는 방향)으로 튄다
       carrier._noRetakeUntil = state.clockSeconds + (ctl.tackleRetakeDelay ?? 0.8);
-      b.mode = 'LOOSE'; b.carrierId = null; b.ownerId = null;
+      b.mode = 'LOOSE'; b._offside = null; b.carrierId = null; b.ownerId = null;
       const ax = opp.p.position.x - carrier.position.x, az = opp.p.position.z - carrier.position.z;
       const al = Math.hypot(ax, az) || 1e-6;
       const kick = 6 + state.rng.float() * 4;
@@ -169,7 +169,7 @@ function updatePossession(state, dt) {
         const res = gk ? gkResolveShot(state, gk, cfg) : null;
         if (res) {
           if (res === 'catch') { gainControl(state, gk, 'SAVE'); return; }                        // 캐치
-          b.mode = 'LOOSE';                                                                      // 쳐냄
+          b.mode = 'LOOSE'; b._offside = null;  // 쳐냄
           // 공을 GK 좌표로 덮어쓰지 않는다(§18 "패스가 순간이동함" 금지 — 실측 1틱 9.53m 점프).
           // 공은 현재 지점에 두고 높이만 접지, 속도만 준다.
           b.position = { x: b.position.x, y: 0, z: b.position.z };
@@ -215,11 +215,10 @@ function updatePossession(state, dt) {
     if (b.mode === 'LOOSE' || sp <= ctl.controlSpeedMax) {
       // 오프사이드: 공격팀 선수가 오프사이드 패스를 받으면(관여) 수비팀 프리킥
       // 오프사이드 위치에 있던 '그 선수'가 실제로 관여했을 때만 반칙이다(Law 11).
-      if (b._offside && (b.mode === 'GROUND_PASS' || b.mode === 'AERIAL_PASS')
-          && best.teamId === b._offside.team && b._offside.ids[best.id]) {
+      if (b._offside && best.teamId === b._offside.team && b._offside.ids[best.id]) {
         const at = b._offside.ids[best.id];
         offsideRestart(state, { team: b._offside.team, x: at.x, z: at.z });
-        b._offside = null; return;
+        return;
       }
       const intercept = b.intendedTargetPlayerId && best.teamId !== b.lastTouchTeamId;
       gainControl(state, best, intercept ? 'INTERCEPT' : (b.mode === 'LOOSE' ? 'COLLECT' : null));
@@ -412,7 +411,7 @@ function decideAction(state, carrier, dir) {
     carrier.hasBall = false; log(state, 'SHOT', { x: b.position.x, z: b.position.z, by: carrier.id, team: carrier.teamId, seq: state._seqPasses || 0 });
     // 슛 블록: 슈터 앞 레인에 수비수(비 GK)가 바짝 있으면 확률적으로 막힘(루즈볼)
     if (laneMinDist(state, carrier.position, { x: goal.x, z: aimZ }, defTeam) < cfg.control.blockRadius && state.rng.chance(cfg.control.blockProb)) {
-      b.mode = 'LOOSE';
+      b.mode = 'LOOSE'; b._offside = null;
       if (state.rng.chance(cfg.control.blockBehindProb ?? 0.3)) {
         const outZ = b.position.z >= 0 ? 1 : -1;                 // 골라인 밖으로 굴절 → 코너
         const dirOut = Math.sign(goal.x - b.position.x);
@@ -436,7 +435,6 @@ function decideAction(state, carrier, dir) {
     // 그래서 의도한 수신자 한 명이 아니라 그 순간 오프사이드 위치에 있던 동료 전원을 기록한다.
     // 예전에는 (a) 의도 수신자만 검사해 오프사이드 위치의 다른 선수가 달려와 받으면 놓쳤고,
     // (b) 수신 시 팀만 대조해 완전히 온사이드인 동료가 받아도 오프사이드를 선언했다(오심).
-    b._offside = null;
     const offIds = {};
     let anyOff = false;
     for (const m of Object.values(state.players)) {
@@ -557,6 +555,7 @@ function resetFormation(state) {
 
 // 재개 공을 team 에게 확정 지급(경합·순서편향 제거). pos 최근접 필드 플레이어가 그 자리에서 소유.
 function giveRestart(state, team, pos) {
+  state.ball._offside = null;
   let taker = null, bd = Infinity;
   for (const p of Object.values(state.players)) {
     if (p.teamId !== team || p.role === 'GK' || p.sentOff) continue;

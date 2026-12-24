@@ -1,14 +1,12 @@
 import { copy, clamp, other, direction, carrier, player, teamPlayers, nearest, distance, move, control, segmentDistance, isOffside, createRng, hash, visual, startRestart } from './state.js';
 import { CARDS, command, legal, applyCommand } from './cards.js';
-export function passingOptions(s,rules,longPass=false) {
-  const p=carrier(s); if(!p) return [];
-  return teamPlayers(s,p.team).filter(q=>q.id!==p.id&&q.role!=='GK'&&distance(p.position,q.position)<(longPass?70:q.role==='FB'?rules.supportReach:rules.passReach)&&!isOffside(s,p,q));
-}
+import { passingOptions, isSwitchTarget } from './passing.js';
+export { passingOptions };
 export function chooseAction(s,cmd,rules,changes=[]) {
   const p=carrier(s), dir=direction(s,p.team), goalDistance=52.5-p.position.x*dir;
   if(s.restart?.type==='PK') return {type:'SHOT',penalty:true};
   if(cmd.id==='hold' && goalDistance<23 && Math.abs(p.position.z)<20) return {type:'SHOT'};
-  const receivers=passingOptions(s,rules,cmd.id==='switch_play').filter(q=>cmd.id!=='switch_play'||q.position.z*p.position.z<0&&Math.abs(q.position.z-p.position.z)>=20);
+  const receivers=passingOptions(s,rules,cmd.id==='switch_play').filter(q=>cmd.id!=='switch_play'||isSwitchTarget(p,q));
   const score=q=>{
     const clear=Math.min(...teamPlayers(s,other(p.team)).map(d=>segmentDistance(d.position,p.position,q.position)));
     let value=(q.position.x-p.position.x)*dir*0.8+Math.min(10,clear)*1.4-distance(q.position,p.position)*0.2;
@@ -97,7 +95,7 @@ export function resolveEncounter(snapshot,userCommand,opponentIntent,rules) {
         }
         const restartNames={THROW:'스로인',GOALKICK:'골킥',CORNER:'코너킥'};
         const restart=s.restart,finalBall=copy(s.ball);s.ball=looseFrame.ball;
-        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,'AERIAL_PASS',[p.id,q.id]);s.ball=finalBall;
+        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,action.type,[p.id,q.id,blocker.id]);s.ball=finalBall;
         break;
       }
     } else {

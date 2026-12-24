@@ -167,7 +167,7 @@ function startKickoff(state, kickingTeam) {
   state.possessionTeamId = kickingTeam;
   state.ball.position = { x: 0, y: 0, z: 0 };
   state.ball.velocity = { x: 0, y: 0, z: 0 };
-  state.ball.mode = 'DEAD_BALL';
+  state.ball.mode = 'DEAD_BALL'; state.ball._offside = null;
   state.ball.ownerId = null;
   state.ball.carrierId = null;
   logEvent(state, 'KICKOFF', { team: kickingTeam });
@@ -247,7 +247,7 @@ export function tick(state) {
       const half1End = state.half === 1 && state.clockSeconds >= H;
       const half2End = state.half === 2 && state.clockSeconds >= 2 * H;
       if (half1End) {
-        state.phase = 'HALFTIME';
+        state.phase = 'HALFTIME'; state.ball._offside = null;
         logEvent(state, 'HALFTIME', { score: { ...state.score } });
       } else if (half2End) {
         state.phase = 'FULLTIME';

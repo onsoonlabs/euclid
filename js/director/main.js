@@ -21,7 +21,8 @@ try {
  const scene=new ScenePlayer($('scene'),$('radar'),()=>{assetNotice='일부 그림을 불러오지 못해 기본 표시로 진행합니다.';});await scene.load();
  $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(outcome){$('inspection').hidden=false;for(const [id,name] of Object.entries({PASS:'패스 연결',INTERCEPT:'패스 차단',CARRY:'돌파 성공',TACKLE:'돌파 실패',GOAL:'골',SAVE:'선방',MISS:'빗나감'})){const o=document.createElement('option');o.value=id;o.textContent=name;$('outcome-select').append(o);}$('outcome-select').value=outcome;$('outcome-select').onchange=()=>{game=outcomeGame(rules,$('outcome-select').value);syncProfile();lastPhase='';};}
- function save(claim=false){if(outcome||incompatibleRecord!==null||storage.conflicted&&!claim)return;storage.write(game.snapshot(),claim);}
+ let savedPhase='';
+ function save(claim=false){if(outcome||incompatibleRecord!==null||storage.conflicted&&!claim)return;storage.write(game.snapshot(),claim);savedPhase=game.phase;}
  function restart(seed,profile=$('profile').value,replayInputs=null,slice=false){game=new DirectorMatch(rules,seed,profile);game.replayInputs=replayInputs;syncProfile();cardKey='';lastPhase='';notice='';game.view.slice=slice;incompatibleRecord=null;save(true);}
  function queue(id,selectedSide=game.view.side){if(game.replayInputs||storage.conflicted)return;const error=game.queue(command(id,selectedSide),crypto.randomUUID());if(!error||game.pending.id!=='hold')game.view.side=error?game.pending.side:selectedSide;if(!error&&game.phase==='HALFTIME')game.advancePhase();if(!error&&game.phase==='FLOW')game.advancePhase();if(!error&&game.phase==='COMMAND')game.commit();notice=error??`${CARDS[id].name} 확정. 결과를 확인하세요.`;save();return error;}
  // Keep both sets mounted: no-store must not turn possession changes into image downloads.
@@ -94,7 +95,9 @@ try {
    for(const button of $('cards').children){const id=button.dataset.card,reason=selectable&&!button.hidden?cardReasons.reasons.get(id):null;button.disabled=button.hidden||!!reason||!selectable;button.title=reason??CARDS[id].cost;button.setAttribute('aria-pressed',displayed.id===id);}
    $('seed-label').textContent=`경기 ${game.state.seed} · ${game.state.encounterIndex}국면`;
    if(lastPhase!==game.phase) {
-     lastPhase=game.phase;if(game.phase==='FLOW')notice='';if(game.phase==='PRESENT')notice=`${CARDS[game.resolution.committedCommand.id].name} 전달됨. 결과를 확인하세요.`;save();
+     lastPhase=game.phase;if(game.phase==='FLOW')notice='';if(game.phase==='PRESENT')notice=`${CARDS[game.resolution.committedCommand.id].name} 전달됨. 결과를 확인하세요.`;
+     // An input that entered this phase already saved it. HALFTIME prepares its flow during render.
+     if(savedPhase!==game.phase||game.phase==='HALFTIME')save();
      if(['HALFTIME','REVIEW'].includes(game.phase)) {
        const a=stats(game.state.eventLog,'A'),b=stats(game.state.eventLog,'B');$('result-title').textContent=game.phase==='HALFTIME'?'전반을 돌아봅니다.':`경기 종료 · ${game.state.score.A} : ${game.state.score.B}`;
        $('result-stats').textContent=`슛 ${a.shots}–${b.shots} · 유효슈팅 ${a.onTarget}–${b.onTarget} · 선방 ${a.saves}–${b.saves}`;
