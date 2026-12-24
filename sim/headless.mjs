@@ -1,6 +1,7 @@
+// 보존용 옛 장면 엔진. 필요한 옛 데이터가 저장소에 없어 지금은 실행되지 않는다.
 // 헤드리스 시뮬 (계획서 §4, M5): node sim/headless.mjs [경기수]
 // 게이트: 평균 총득점 2.5–3.5 / 장면 분포 득점 20–25%, 슈팅·선방 ~40%, 흐름 ~35% / PRD 수렴
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Match } from "../js/engine/match.js";
@@ -8,6 +9,14 @@ import { prdCheck } from "../js/engine/prd.js";
 import { mulberry32 } from "../js/engine/rng.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const files = ["config", "formations", "scenes", "cards", "caster", "advisors"].map((f) => `${f}.json`);
+const missing = files.filter((f) => !existsSync(join(root, "data", f)));
+if (missing.length) {
+  console.error(`옛 장면 엔진은 보존용이라 실행할 수 없습니다. 없는 데이터: ${missing.map((f) => `data/${f}`).join(", ")}
+현재 게임 검사: npm run test:director
+연구 엔진 경기: npm run sim:match`);
+  process.exit(1);
+}
 const load = (f) => JSON.parse(readFileSync(join(root, "data", f), "utf8"));
 const data = {
   config: load("config.json"),
