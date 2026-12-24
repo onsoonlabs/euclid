@@ -28,14 +28,15 @@
 //
 // 결정론: 경기 시드도 섭동 난수도 **세대 번호**에서 유도한다 — 중단 후 재개해도 이어진다.
 
-import { readFileSync, appendFileSync, realpathSync, existsSync } from 'node:fs';
+import { readFileSync, appendFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { parseArgs, lockPolicy, loadPolicy, savePolicy } from './selfplay-storage.mjs';
+import { DEFAULT_POLICY, sameFile, parseArgs, lockPolicy, loadPolicy, savePolicy } from './selfplay-storage.mjs';
 import { centeredRanks } from './selfplay-ranks.mjs';
 import { arches, champion, flatten, unflatten } from './selfplay-policy.mjs';
 import { makeEvaluator } from './selfplay-eval.mjs';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const L = (p) => JSON.parse(readFileSync(ROOT + 'data/' + p, 'utf8'));
 const cfg = L('engine.json'), com = L('commentary.json');
 const { gens: GENS, pop: POP, matches: MATCHES, half: HALF, sigma: SIGMA, lr: LR,
@@ -48,7 +49,7 @@ function gauss(r) { const u = Math.max(1e-9, r()), v = r(); return Math.sqrt(-2 
 const POLICY_PATH = realpathSync(policyPath);
 const release = lockPolicy(POLICY_PATH);
 try {
-if (existsSync(LOG_PATH) && realpathSync(LOG_PATH) === POLICY_PATH + '.lock')
+if (sameFile(LOG_PATH, POLICY_PATH + '.lock'))
   throw Error('--log 경로는 정책 잠금 경로와 달라야 합니다');
 let pol = loadPolicy(POLICY_PATH);
 const ARCHES = arches(pol);
@@ -97,6 +98,8 @@ console.log(`정책: 오프볼 ${ARCHES.off.join('→')}(${champ.off.length}) + 
   + ` = ${flatten(champ).length} 파라미터`);
 console.log(`세대 ${gen} 에서 시작\n`);
 
+const explicitLog = process.argv.slice(2).includes('--log');
+let missedLogs = 0;
 const DIRS = Math.max(1, Math.floor(POP / 2));
 const t0 = Date.now();
 for (let g = 1; g <= GENS; g++) {
@@ -123,24 +126,32 @@ for (let g = 1; g <= GENS; g++) {
   }
   const scale = (LR * SIGMA) / (2 * DIRS);
   if (!Number.isFinite(scale)) throw Error('off 가중치 갱신 배율이 유한수가 아닙니다');
-  const adopted = u.some(x => x !== 0);
-  const next = adopted ? unflatten(theta.map((x, i) => x + scale * step[i]), champ) : null;
+  const delta = step.map(x => scale * x);
+  const adopted = delta.some(x => x !== 0);
+  const next = adopted ? unflatten(theta.map((x, i) => x + delta[i]), champ) : null;
   gen++;
   pol = savePolicy(POLICY_PATH, pol, gen, next);
   champ = champion(pol);
 
   const finite = fits.filter(Number.isFinite);
   const bestGd = finite.length ? Math.max(...finite) : 0;
-  const stepNorm = Math.hypot(...step.map((x) => x * scale));
+  const stepNorm = Math.hypot(...delta);
   const mins = (Date.now() - t0) / 60000;
-  console.log(`세대 ${gen}: ${adopted ? '갱신' : '전원 동점으로 갱신하지 않음'} (최고 득실차 +${bestGd.toFixed(2)}, 표본 ${fits.length}, 퇴화 ${rejected}, 걸음 ${stepNorm.toFixed(3)}) · ${(mins / g).toFixed(2)}분/세대`);
+  console.log(`세대 ${gen}: ${adopted ? '갱신' : '변화량이 0이라 갱신하지 않음'} (최고 득실차 +${bestGd.toFixed(2)}, 표본 ${fits.length}, 퇴화 ${rejected}, 걸음 ${stepNorm.toFixed(3)}) · ${(mins / g).toFixed(2)}분/세대`);
   try {
     appendFileSync(LOG_PATH, JSON.stringify({ gen, adopted, gd: +bestGd.toFixed(3), rejected,
       step: +stepNorm.toFixed(4), weights: theta.length }) + '\n');
-  } catch { /* 로그 실패는 주행을 막지 않는다 */ }
+  } catch (err) {
+    if (explicitLog && ++missedLogs === 1)
+      console.warn(`로그 쓰기 실패 (${err.code}): ${LOG_PATH}`);
+  }
 }
 
 for (const w of pool) await w.terminate();
 console.log(`\n최종 세대 ${gen}`);
-console.log(`→ ${POLICY_PATH} 저장됨. 검증: npm run sim:realism`);
+if (missedLogs) console.log(`로그 ${missedLogs}줄 누락`);
+const check = sameFile(POLICY_PATH, DEFAULT_POLICY)
+  ? 'npm run sim:realism'
+  : `node sim/diagnose.mjs --policy '${POLICY_PATH.replaceAll("'", "'\\''")}'`;
+console.log(`→ ${POLICY_PATH} 저장됨. 검증: ${check}`);
 } finally { release(); }

@@ -19,7 +19,7 @@ console.log('PASS partial ties and permutation');
 
 const dir = fs.mkdtempSync(join(tmpdir(), 'selfplay-ranks-'));
 try {
-  const pol = JSON.parse(fs.readFileSync(new URL('../data/policy.json', import.meta.url)));
+  const pol = JSON.parse(fs.readFileSync(new URL('./fixtures/selfplay-912.json', import.meta.url)));
   pol.weights[0] = 0.123456;
   const results = [1, 2].map(workers => {
     const path = join(dir, workers + '.json'), log = path + '.log';
@@ -37,4 +37,18 @@ try {
   });
   assert.deepEqual(results[0], results[1]);
   console.log('PASS tied generation with one and two workers');
+  pol.generation = 917;
+  const path = join(dir, 'pairs.json'), log = path + '.log';
+  fs.writeFileSync(path, JSON.stringify(pol));
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./selfplay.mjs', import.meta.url)),
+    '--policy', path, '--log', log, '--gens', '1', '--pop', '4', '--matches', '1', '--half', '24',
+    '--workers', '1', '--sigma', '1'], { encoding: 'utf8', timeout: 10000 });
+  const entry = JSON.parse(fs.readFileSync(log));
+  assert.equal(entry.rejected, 2);
+  assert.equal(entry.step, 0);
+  assert.equal(entry.adopted, false);
+  assert.match(out, /갱신하지 않음/);
+  assert.doesNotMatch(out, /전원 동점/);
+  assert.equal(fs.readFileSync(path, 'utf8'), JSON.stringify({ ...pol, generation: 918 }, null, 2) + '\n');
+  console.log('PASS equal ranks within each pair preserve weights');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }

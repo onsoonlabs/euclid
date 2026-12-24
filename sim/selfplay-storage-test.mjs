@@ -17,7 +17,48 @@ function unchanged(bytes) {
   assert.deepEqual(fs.readdirSync(dir), ['policy.json']);
 }
 try {
-  const original = fs.readFileSync(new URL('../data/policy.json', import.meta.url), 'utf8');
+  const original = fs.readFileSync(new URL('./fixtures/selfplay-912.json', import.meta.url), 'utf8');
+  const root = join(dir, '유클리드 QA');
+  const source = fileURLToPath(new URL('..', import.meta.url));
+  fs.mkdirSync(join(root, 'sim'), { recursive: true });
+  fs.mkdirSync(join(root, 'data'));
+  fs.cpSync(join(source, 'js/game'), join(root, 'js/game'), { recursive: true });
+  fs.copyFileSync(join(source, 'package.json'), join(root, 'package.json'));
+  for (const name of fs.readdirSync(join(source, 'sim'))) {
+    if (name.startsWith('selfplay') && name.endsWith('.mjs') && !name.endsWith('-test.mjs'))
+      fs.copyFileSync(join(source, 'sim', name), join(root, 'sim', name));
+  }
+  for (const name of ['engine.json', 'commentary.json'])
+    fs.copyFileSync(join(source, 'data', name), join(root, 'data', name));
+  const copy = join(root, 'data/policy.json');
+  fs.writeFileSync(copy, original);
+  fs.copyFileSync(join(source, 'sim/diagnose.mjs'), join(root, 'sim/diagnose.mjs'));
+  const diagnosis = spawnSync(process.execPath, ['sim/diagnose.mjs', '0', '--policy', copy],
+    { cwd: root, encoding: 'utf8', timeout: 10000 });
+  assert.equal(diagnosis.status, 0, diagnosis.stderr);
+  assert.match(diagnosis.stdout, /정책 세대 912/);
+  const local = spawnSync(process.execPath, ['sim/selfplay.mjs', '--gens', '1', '--pop', '2',
+    '--matches', '1', '--half', '1', '--workers', '1'], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  assert.equal(local.status, 0, local.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(copy)).generation, 913);
+  assert.match(local.stdout, /npm run sim:realism/);
+  assert.equal(local.stderr, '');
+  fs.rmSync(root, { recursive: true });
+  console.log('PASS selfplay in Korean path with spaces');
+
+  fs.writeFileSync(path, original);
+  const tooLong = join(dir, 'x'.repeat(2000));
+  assert.doesNotThrow(() => parseArgs(['--policy', path, '--log', tooLong]));
+  const missing = join(dir, 'missing', 'run.log');
+  const failedLog = run('--gens', '2', '--log', missing);
+  assert.equal(failedLog.status, 0, failedLog.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path)).generation, 914);
+  assert.equal(failedLog.stderr.trim().split('\n').filter(Boolean).length, 1, failedLog.stdout);
+  assert.ok(failedLog.stderr.includes(missing) && failedLog.stderr.includes('ENOENT'), failedLog.stderr);
+  assert.match(failedLog.stdout, /로그 2줄 누락/);
+  assert.doesNotMatch(failedLog.stdout, /sim:realism/);
+  assert.ok(failedLog.stdout.includes(`node sim/diagnose.mjs --policy '${fs.realpathSync(path)}'`));
+  console.log('PASS custom policy guidance and nonfatal log failure');
   fs.writeFileSync(path, original);
   const lock = fs.realpathSync(path) + '.lock';
   const owner = JSON.stringify({ pid: process.pid, token: 'other' });
@@ -30,8 +71,26 @@ try {
   unchanged(original);
   console.log('PASS locked selfplay leaves policy and log untouched');
   const alias = join(dir, 'alias'), other = join(dir, 'other');
+  function rejectLog(target) {
+    const result = run('--log', target);
+    assert.equal(result.status, 1, target);
+    assert.match(result.stderr, /--log/);
+    assert.doesNotMatch(result.stdout, /자기대국 시작/);
+    assert.equal(fs.readFileSync(path, 'utf8'), original);
+    assert.ok(!fs.existsSync(lock));
+  }
+  fs.linkSync(path, alias);
+  rejectLog(alias);
+  assert.equal(fs.readFileSync(alias, 'utf8'), original);
+  fs.unlinkSync(alias);
+  const upper = join(dir, 'POLICY.JSON');
+  if (fs.existsSync(upper)) {
+    rejectLog(upper);
+    rejectLog(upper + '.LOCK');
+  } else console.log('SKIP case aliases on case-sensitive filesystem');
   fs.symlinkSync(path, alias);
   fs.copyFileSync(path, other);
+  assert.doesNotThrow(() => parseArgs(['--policy', path, '--log', other]));
   const release = lockPolicy(path);
   assert.throws(() => lockPolicy(path), /PID/);
   assert.throws(() => lockPolicy(alias), /PID/);
