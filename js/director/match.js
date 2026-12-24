@@ -5,7 +5,15 @@ import { resolveEncounter } from './resolve.js';
 const name=p=>p?`${p.team==='A'?'청해':'홍림'} ${p.number}번`:'';
 // A presentation montage reads an already committed record; it never resolves an action.
 export function presentationCuts(r) {
-  const first=r.beats[0],action=r.beats.filter(b=>b.kind!=='TACTIC').at(-1)??first;
+  const last=r.beats.filter(b=>b.kind!=='TACTIC').at(-1)??r.beats[0];
+  const linked=r.events.filter(e=>last.eventIds.includes(e.id)),loose=linked.some(e=>e.type==='PASS_LOOSE');
+  let action=last;
+  if(loose&&last.actorIds.length===2) {
+    // Older saves labelled every loose pass AERIAL_PASS and omitted the defender.
+    const pass=linked.find(e=>e.type==='PASS'),contest=r.contests.findLast(c=>c.actorId===pass.actorId&&c.kind===pass.mode);
+    action={...last,kind:pass.mode,flight:pass.mode!=='PASS',actorIds:[...last.actorIds,contest.defenderId]};
+  }
+  const first=r.beats[0]===last?action:r.beats[0];
   const changes=r.appliedChanges.filter(c=>c.team==='A'&&distance(c.from,c.to)>.01);
   const moving=changes.map(c=>c.playerId),players=first.from.players;
   const changed=changes.map(c=>`${name(players.find(p=>p.id===c.playerId))} ${c.reason}`).join(' · ');
@@ -15,7 +23,7 @@ export function presentationCuts(r) {
   const attackName=name(players.find(p=>p.id===attacker)),defendName=name(players.find(p=>p.id===defender));
   const shot=['GOAL','SAVE','MISS'].includes(action.kind),pass=['PASS','CROSS','AERIAL_PASS','INTERCEPT'].includes(action.kind);
   const opposing=attacking==='A'?defender:attacker,ours=attacking==='A'?attacker:defender;
-  const call=id=>id===attacker?`${attackName} ${shot?'슛!':pass?'패스!':'돌파!'}`:`${defendName||'수비'} ${shot?'골문을 지킨다':pass?'패스 길을 막는다':'태클!'}`;
+  const call=id=>id===attacker?`${attackName} ${shot?'슛!':pass?'패스!':'돌파!'}`:loose?`${defendName}, 패스 길에서 떨어져 있다`:`${defendName||'수비'} ${shot?'골문을 지킨다':pass?'패스 길을 막는다':'태클!'}`;
   const received=r.events.find(e=>e.type==='RECEIVE'&&moving.includes(e.actorId));
   const effect=received?`이동한 ${name(players.find(p=>p.id===received.actorId))}에게 연결`:changed?`${changed}${r.nextState.possessionTeam!=='A'?' · 이동한 채 홍림 소유':''}`:'추가 지시 이동 없음';
   const resultText=r.beats.filter(b=>b.kind!=='TACTIC').map(b=>b.text).join(' ')+` · ${effect}`;

@@ -95,7 +95,7 @@ export function resolveEncounter(snapshot,userCommand,opponentIntent,rules) {
         }
         const restartNames={THROW:'스로인',GOALKICK:'골킥',CORNER:'코너킥'};
         const restart=s.restart,finalBall=copy(s.ball);s.ball=looseFrame.ball;
-        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,'AERIAL_PASS',[p.id,q.id]);s.ball=finalBall;
+        beat(from,`${name(p)}의 패스가 길었습니다. ${restart?restartNames[restart.type]+'으로 재개합니다.':'공을 따라갑니다.'}`,action.type,[p.id,q.id,blocker.id]);s.ball=finalBall;
         break;
       }
     } else {
