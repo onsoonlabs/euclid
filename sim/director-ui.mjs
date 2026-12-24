@@ -9,7 +9,7 @@ import {CARDS,command,cardButtonReason} from '../js/director/cards.js';
 import {stats} from '../js/director/resolve.js';
 import {distance,direction} from '../js/director/state.js';
 import {interpolate} from '../js/ui/scene-player.js';
-import {fixtureGame,FIXTURES,outcomeGame} from '../js/director/fixtures.js';
+import {fixtureGame,fixtureStart,FIXTURES,outcomeGame,outcomeStart} from '../js/director/fixtures.js';
 
 // Run the real main.js handlers and animation loop with a small DOM adapter.
 // The match, card legality, timing, and projection are production modules.
@@ -17,7 +17,7 @@ const source=(await readFile(new URL('../js/director/main.js',import.meta.url),'
 const rules=JSON.parse(await readFile(new URL('../data/director/rules.json',import.meta.url)));
 const key='euclid-director-1';
 function sharedStorage(events=true){return {data:new Map(),listeners:events?new Set():null};}
-async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
+async function screen(snapshot=null,fail={},shared=sharedStorage(),search='',location={search}){
  const elements=new Map(),frames=[],{data:storage,listeners}=shared;
  if(snapshot!==null)storage.set(key,snapshot);
  let nextFrame,now=0,download,writes=0,attempts=0,reasonCalls=0,match;
@@ -51,8 +51,8 @@ async function screen(snapshot=null,fail={},shared=sharedStorage(),search=''){
   draw(frame,reduced){frames.push({kind:frame.kind,cut:frame.cut,text:frame.text});return interpolate(frame,reduced);}
  }
  await runInNewContext(`(async()=>{${source}\n})()`,{
-  DirectorMatch,createMatchStorage,CARDS,command,cardButtonReason(snapshot,cmd,game){reasonCalls++;match=game;return cardButtonReason(snapshot,cmd,game);},stats,distance,direction,ScenePlayer,fixtureGame,FIXTURES,outcomeGame,
-  window,document,location:{search},URLSearchParams,crypto:webcrypto,structuredClone,console,
+  DirectorMatch,createMatchStorage,CARDS,command,cardButtonReason(snapshot,cmd,game){reasonCalls++;match=game;return cardButtonReason(snapshot,cmd,game);},stats,distance,direction,ScenePlayer,fixtureGame,fixtureStart,FIXTURES,outcomeGame,outcomeStart,
+  window,document,location,URLSearchParams,crypto:webcrypto,structuredClone,console,
   fetch:async()=>({ok:true,json:async()=>rules}),get localStorage(){if(fail.access)throw new DOMException('blocked','SecurityError');return store;},
   Blob,URL:{createObjectURL(blob){download=blob;return 'blob:test';},revokeObjectURL(){}},
   performance:{now:()=>now},matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>{nextFrame=fn;}
@@ -493,6 +493,32 @@ for(const phase of ['FLOW','COMMAND','HALFTIME']){
  assert.equal(recovery.actorId,'A9');
  assert.deepEqual(labels,{result:'공 경합 중',ADVANCE:'공 경합 중',FLOW:'청해 공격'});
  console.log('PASS loose ball stays unclaimed through ADVANCE until recovery in FLOW');
+}
+
+{
+ let shown;const projection=DirectorMatch.prototype.projection;
+ DirectorMatch.prototype.projection=function(){shown=this;return projection.call(this);};
+ const setups=[['?outcome=GOAL',outcomeGame(rules,'GOAL')],['?outcome=TACKLE',outcomeGame(rules,'TACKLE')],['?fixture=attack',fixtureGame(rules,'attack')]];
+ for(const [search,reference] of setups){
+  const saved=new DirectorMatch(rules,9).snapshot(),shared=sharedStorage(),location={search};
+  const ui=await screen(saved,{},shared,search,location),el=id=>ui.elements.get(id);
+  const finish=()=>{for(let i=0;i<9000&&shown.phase!=='REVIEW';i++)ui.step(100);assert.equal(shown.phase,'REVIEW',search);return shown;};
+  const start=JSON.stringify(reference.flow.snapshot);
+  while(reference.phase!=='REVIEW')reference.advancePhase();
+  ui.step();assert.equal(el('new').textContent,'일반 경기로');
+  el('pause').click();let done=finish();assert.equal(done.resultHash(),reference.resultHash(),search);
+  const log=JSON.stringify(done.inputLog);
+  for(let i=0;i<2;i++){
+   el('replay').click();ui.step();done=finish();
+   assert.equal(done.resultHash(),reference.resultHash(),search+' replay');assert.equal(JSON.stringify(done.inputLog),log);
+  }
+  el('retry').click();ui.step();assert.equal(el('welcome').hidden,true);
+  assert.equal(JSON.stringify(shown.flow.snapshot),start,search+' retry');
+  el('new').click();assert.equal(location.href,'director.html');assert.equal(ui.raw(),saved);
+ }
+ DirectorMatch.prototype.projection=projection;
+ const ui=await screen();ui.step();assert.equal(ui.elements.get('new').textContent,undefined);
+ console.log('PASS a judged scene replays from its own start and leaves for the saved match');
 }
 
 {
